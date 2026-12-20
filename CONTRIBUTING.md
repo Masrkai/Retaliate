@@ -18,9 +18,28 @@ Don't do X before discussing it with at least 2 peers and put docs for everythin
 
 ---
 
-## We aren't in the 2000s
+## Mandatory stack (canonical)
 
-Make sure you use (for performance reasons):
+This section is the single home for the stack mandate. Other docs link
+here instead of restating or contradicting it.
 
-- JAX instead of pytorch or tensorflow
-- Polars instead of pandas for the Dataframs or other operations from pandas
+Use, from start to finish and for performance reasons:
+
+- JAX instead of PyTorch or TensorFlow - for training, environment
+  stepping, and in-game inference. No PyTorch/TensorFlow dependencies in
+  new work.
+- Polars instead of pandas - for DataFrames and all other operations
+  that would otherwise use pandas. No pandas dependencies in new work.
+
+---
+
+## Documentation DRY rule
+
+- Every fact, table, parameter, and decision has exactly one canonical
+  home file (see the map in `docs/idea.md`). Other files link to it and
+  keep at most a one-paragraph summary - they do not restate the detail.
+- Before adding detail to a doc, check whether a specialized doc already
+  owns the topic; if it goes deep there, remove the detail here.
+- Open decisions are tracked only in `docs/questions.md`. Do not keep
+  second "still open" lists in other files.
+- Numeric values live only in `docs/parameters.md`.
