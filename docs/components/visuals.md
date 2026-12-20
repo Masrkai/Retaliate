@@ -44,7 +44,7 @@ Modes:
 
 | Layer | Tool | Why / caveats |
 |---|---|---|
-| Engine | Godot 4.4+ (pin exact version at project start) | Fast 2D iteration and hot-reload GDScript for the presentation layer only |
+| Engine | Godot 4.6 (pinned exact version) | Fast 2D iteration and hot-reload GDScript for the presentation layer only |
 | Terrain source | Inkscape-authored SVG, committed as SVG | Vector source of truth. Boundary data must come from a recorded source with a checked license (Section 8) |
 | Map structure | `Node2D` tree, one region node per real-world country/region, one or more `Polygon2D` pieces under it | Per-region tint, shader uniforms, and selection. Multi-piece regions are normal: islands and exclaves get several polygons under one region node |
 | Borders | `Line2D` strokes from the same SVG paths, with a border shader | Paradox-style outlines; glow/brighten on hover/select |
