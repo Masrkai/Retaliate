@@ -1,0 +1,412 @@
+# Game mechanics: data-backed design
+
+Status: design reference for the trade-war simulator in `docs/idea.md`. This
+file explains each mechanic, how it is used during play, and which dataset
+from `docs/data.md` endorses it. This file is also the canonical home for
+the world model, the action vocabulary, and reward design. Values marked
+*(design parameter)* are authored choices, not measured facts from a
+dataset. Dataset access and licensing live only in `docs/data.md`.
+
+## 1. Scope and rule
+
+This document only uses datasets that can ship for free with redistribution
+allowed. Which datasets those are, and which are restricted, is canonical
+in `docs/data.md` (Summary and Recommended stack) and is not restated here.
+
+**The rule that governs this file:** a dataset can establish the *baseline
+state* and the *exposure structure* of the world - who trades how much with
+whom, at what tariff, with what domestic input dependence. It cannot supply
+political preferences (approval, hawkishness, lobbying weights, political
+capital) or causal behavioural coefficients (price elasticities, pass-through,
+subsidy effectiveness). Where a dataset cannot endorse a number, the mechanic
+says so and marks the value as a design parameter, per the Layer 1 / Layer 2
+split in `docs/selected.md`.
+
+## 2. World model
+
+Core data structures (conceptual shapes; numeric counts are in
+`docs/parameters.md`, Simulation parameters):
+
+| Structure | Shape (conceptually) | Meaning |
+|---|---|---|
+| Tariff matrix | importer x exporter x sector | Current applied tariff rate |
+| Trade-flow matrix | importer x exporter x sector | Bilateral trade value |
+| Country stats | country x variable | See country variables below |
+| Bloc membership | country x bloc | Preferential-tariff groups |
+| Global state | few scalars | Commodity price index, world demand index, active shocks |
+
+Country variables (groups; count, units, and scaling are in
+`docs/parameters.md` and tracked in `docs/questions.md`):
+
+| Group | Variables | Notes |
+|---|---|---|
+| Economy | GDP, growth rate, price level, trade openness | Normalized |
+| Sectors | Output share and employment share per sector | Drives winners and losers |
+| Fiscal | Tariff revenue, reserves | Revenue is a tariff payoff |
+| Politics | Approval, sector lobbying pressure, leader hawkishness | Approval is the single political meter |
+| Reputation | Deal credibility | Slow-moving; hurt by broken deals |
+
+Economic engine steps, each detailed with its dataset endorsement in
+Section 5 (Core turn mechanics):
+
+1. Price effect (5.2): pass-through is a tunable design parameter.
+2. Trade response (5.3): import volumes fall in proportion to the price
+   rise, scaled by a sector-specific trade elasticity; some demand shifts
+   to other suppliers or domestic production.
+3. Input-cost effect (5.5): tariffs on intermediate goods raise downstream
+   producers' costs; each sector has an imported-input share.
+4. Welfare (5.8 and Reward design): consumer purchasing power, producer
+   gains/losses by sector, plus tariff revenue.
+5. Approval (5.8): consumer price change, employment change weighted by
+   lobbying power, optionally nationalism/"win" effects.
+6. Retaliation dynamics (5.10): nothing is hard-coded; retaliation emerges
+   from agent decisions.
+7. Third-country effects (5.4): trade diversion.
+
+Modeling approach: published trade-war studies commonly use computable
+general-equilibrium or structural-gravity models, and many solve them *in
+changes* relative to a baseline to reduce data needs. The in-game version
+is a reduced-form simplification of that idea: start from baseline flows
+and tariffs, apply elasticity-driven changes, and keep every formula
+inspectable. Do not attempt a full CGE model in version 1.
+
+Shocks are defined in 5.11 (Shocks); frequency values are in
+`docs/parameters.md`.
+
+## 3. Action vocabulary (canonical)
+
+Actions are discrete, factored, and masked. Every agent, human included,
+uses exactly this vocabulary:
+
+| Action | Parameters | Notes |
+|---|---|---|
+| Raise tariff | Partner, sector, tier | Tiers like +5, +15, +25 points *(starting point)* |
+| Cut tariff | Partner, sector, tier | |
+| Retaliate | Partner, sector choice mode (mirror / sector-matched / broad) | Convenience action that bundles tariffs |
+| Propose trade deal | Partner, preset terms | Accepted or rejected by the partner agent |
+| Grant exemption / waiver | Sector or product group | Costs political capital, eases pain |
+| Subsidize sector | Sector, tier | Costs revenue; boosts output; may provoke disputes |
+| File trade dispute | Partner | Slow, low-cost pressure; small effect |
+| Join / leave bloc | Bloc | Preferential tariffs within bloc |
+| Do nothing | None | Always legal |
+
+Rules:
+
+- Action budget per turn: see `docs/parameters.md` (Simulation parameters).
+- Legality mask every turn: for example you cannot raise a tariff above a ceiling, cannot cut below zero, cannot retaliate against a partner who did not act, cannot join a bloc you are not eligible for.
+- Costs: every action costs political capital and/or revenue, and has reputational side effects.
+- Tier-based magnitudes keep the action count small and balance simple.
+
+## 4. Derived baseline objects
+
+Before a turn is played, the downloads are reduced to these objects. These
+are the inputs every mechanic below reads.
+
+| Object | Meaning | Source | Derivation |
+|---|---|---|---|
+| `F[i,j,s]` | Baseline trade value, exporter `j` to importer `i`, sector `s` | BACI | Sum HS6 flows inside each sector via the HS-to-sector concordance |
+| `Q[i,j,s]` | Baseline traded quantity, same dimensions | BACI | Sum HS6 quantities alongside values; used for unit-value price proxies |
+| `T[i,j,s]` | Baseline applied tariff rate | TRAINS via WITS | Trade-weighted mean of product tariff rates inside each sector, weighted by BACI flows |
+| `MFN[i,j,s]` | Most-favoured-nation ceiling | TRAINS via WITS | The MFN column, where available |
+| `Pref[i,j,s]` | Applied preferential floor | TRAINS via WITS | The preferential rate, where available |
+| `GDP[i]`, `g[i]`, `Open[i]` | Size, growth, openness | WDI | One baseline-year row per actor; EU openness from extra-EU flows per `docs/selected.md` |
+| `EmpShare[i,group]` | Coarse employment share, group = agriculture/industry/services | WDI | Baseline-year employment series |
+| `O[i,s]` | Sector output share | OECD ICIO | Industry value added mapped to sectors via an ISIC-to-sector concordance |
+| `D[i,k,j,s]` | Imported-input content: how much industry `k` in `i` buys from sector `s` in `j` | OECD ICIO | Inter-country input-output coefficients, intermediate-use table |
+| `RoW[i,s]`, `RoW[j,s]` | Rest-of-world supply and demand | BACI | All non-selected partners aggregated (see 5.4) |
+
+Notes on derivation:
+
+- All codes must be verified against each download's own country list before
+  filtering. The warning and the code systems are canonical in
+  `docs/selected.md` (note at the top). Record the mapping actually used in
+  the provenance log (`docs/data.md`, Provenance log).
+- The HS-to-sector and ISIC-to-sector concordances are authored artifacts and
+  must be pinned and versioned, not assumed. They are a prerequisite, since
+  BACI and TRAINS carry goods only and ICIO carries industries only.
+- Baseline year candidate and the pending availability check are recorded
+  in `docs/selected.md` and tracked in `docs/questions.md`; not restated
+  here.
+
+## 5. Core turn mechanics
+
+All actors act simultaneously, and tariff changes apply from the following
+turn. Timing and action-budget values are in `docs/parameters.md`
+(Simulation parameters). The engine resolves a turn in this order.
+
+### 5.1 Action application and legality
+
+How used: each actor submits a structured action from the canonical
+vocabulary in Section 3 (Action vocabulary). The engine masks illegal
+moves (ceiling, floor, eligibility, action budget) and charges political
+capital and/or revenue.
+
+Dataset endorsement:
+
+- Tariff ceiling and floor can be anchored to observed rates: `MFN` and
+  `Pref` bound the plausible corridor for a sector, instead of a single
+  invented ceiling. The configurable absolute ceiling in
+  `docs/parameters.md` (Simulation parameters) still applies as a hard
+  safety cap.
+- Action costs, cooldowns and political capital have **no dataset source**;
+  they are design parameters in `docs/questions.md` Section 2.5.
+
+### 5.2 Price effect
+
+How used: a tariff change raises the landed price of the imported good. Part
+is passed to the importer's buyers and part is absorbed by the exporter.
+
+Dataset endorsement:
+
+- `Q` and `F` from BACI give an implicit unit value (`F / Q`) per importer,
+  exporter and sector. Changes in this unit value across years can proxy how
+  past price shifts were shared between partners - a *proxy, not a causal
+  pass-through estimate*.
+- The pass-through fraction itself remains a design parameter
+  (`docs/questions.md` Section 1.1). A data-informed variant is dependence-
+  based absorption: an exporter whose share of that importer's market is
+  large, visible in BACI partner shares, absorbs more of the tariff to protect
+  the flow. This makes large markets more leveraged, but it is a stylized
+  assumption and must be labelled as such.
+
+### 5.3 Volume and elasticity response
+
+How used: import volumes fall as landed prices rise, scaled by a
+sector-specific trade elasticity.
+
+Dataset endorsement:
+
+- The baseline volumes `F` are from BACI. The *elasticity* is not identified
+  by a single baseline year; `docs/questions.md` Section 1.2 leaves the source
+  open. The defensible v1 choice is literature values per sector, published
+  as ranges and swept for sensitivity per `docs/idea.md` (Risks, parameter
+  uncertainty).
+- A game-like alternative is a supplier-concentration proxy from BACI: an
+  importer with few alternative suppliers is less responsive to price. If
+  used, label it a design proxy, not a measured elasticity.
+
+### 5.4 Substitution and trade diversion
+
+How used: demand lost from partner `j` is redirected to domestic production
+and to third-country suppliers in the same sector. This is what lets Mexico,
+Canada, India or Brazil gain when the US and China fight - see the
+stylized-fact checks in `docs/training.md` (Stylized-fact checks).
+
+Dataset endorsement:
+
+- Strongly endorsed by BACI. Third suppliers' baseline shares in `F[i,:,s]`
+  give a principled split: a displaced unit goes to each alternative supplier
+  roughly in proportion to its existing share.
+- The `RoW` aggregate from BACI absorbs or supplies the remainder, so trade
+  does not disappear when selected actors fight.
+- The domestic-versus-foreign split is a design parameter
+  (`docs/questions.md` Section 1.3); BACI cannot observe what did not happen.
+
+### 5.5 Input-cost propagation
+
+How used: a tariff on an intermediate good raises downstream producers'
+costs, so a country can hurt its own producers with its own tariff. This is
+the supply-chain mechanic highlighted in Section 2 (World model).
+
+Dataset endorsement:
+
+- Directly endorsed by OECD ICIO. The coefficient `D[i,k,j,s]` says how much
+  industry `k` in country `i` buys from sector `s` in origin `j`. A tariff on
+  that origin-sector flows into industry `k`'s costs in proportion to its
+  input content.
+- v1 uses one propagation step (direct inputs) to keep formulas inspectable.
+- If ICIO is deferred to the M7 calibration pass, the fallback is a stylized
+  imported-input share per sector (range in `docs/parameters.md`,
+  Simulation parameters) - but then this mechanic is only approximately
+  data-backed. Whether ICIO is in the v1 core is tracked in
+  `docs/questions.md`.
+
+### 5.6 Output and employment
+
+How used: export demand changes plus input-cost changes move sector output;
+employment moves with each sector's employment exposure, scaled by that
+sector's lobbying weight, and feeds the approval meter.
+
+Dataset endorsement:
+
+- Output shares `O[i,s]` from ICIO and coarse employment `EmpShare[i,group]`
+  from WDI set the exposure structure. A finer sector employment split must
+  combine the two with a documented rule, or be a documented stylized value
+  (`docs/selected.md` notes WDI employment is only agriculture/industry/
+  services).
+- Lobbying weights themselves have no dataset source; they are Layer 2
+  authored values in `docs/selected.md` and `docs/questions.md` Section 2.4.
+
+### 5.7 Tariff revenue
+
+How used: tariff revenue accrues each turn as the applicable rate times the
+post-change import value, cell by cell, and funds subsidies and exemptions.
+
+Dataset endorsement:
+
+- Fully data-backed: `T` (or the changed rate) multiplied by `F` from BACI,
+  summed over partners and sectors. This is arithmetic on observed baseline
+  flows, not a behavioural assumption.
+- WDI GDP (`GDP[i]`) normalizes revenue into a comparable share of the
+  economy.
+- Whether revenue has a floor or borrowing limit is a design parameter
+  (`docs/questions.md` Section 2.2).
+
+### 5.8 Welfare and approval
+
+How used: the engine reports consumer purchasing-power loss, producer gains
+and losses per sector, and tariff revenue as separate components. Approval
+moves with consumer price pain (weighted by import penetration) and sector
+employment changes (weighted by lobbying power).
+
+Dataset endorsement:
+
+- Import penetration and exposure come from BACI and ICIO/WDI; revenue comes
+  from the previous mechanic. The *weights* that combine these into welfare
+  and approval, the approval scale and its drift-back rate are design
+  parameters in `docs/questions.md` Section 2.1-2.3.
+- Keeping the components logged separately is required regardless, to avoid
+  double counting and to support reward design (Section 7, Reward design).
+
+### 5.9 Deals, exemptions and credibility
+
+How used: a trade deal cuts tariffs toward a preset term and is accepted or
+rejected by the partner; an exemption moves one partner-sector cell toward a
+floor; credibility rises or falls when deals are kept or broken.
+
+Dataset endorsement:
+
+- Preferential headroom observed in TRAINS - `MFN - Pref` by sector - bounds
+  the plausible size of a deal cut and sets the exemption floor. A deal
+  template can use the median observed preferential margin by sector rather
+  than an invented percentage.
+- The partner's acceptance threshold and the credibility decay rate have no
+  dataset source; they are design parameters in `docs/questions.md` Section
+  4.3.
+
+### 5.10 Retaliation and disputes
+
+How used: retaliation is emergent from agents' choices, not hard-coded. A
+dispute is a slow, low-cost pressure action.
+
+Dataset endorsement:
+
+- No dataset supplies a retaliation rule. What data *can* do is make targets
+  legible: BACI partner shares show how exposed a partner is to your market,
+  and ICIO `D` shows how much you depend on its intermediates. The advisor
+  panel can explain these numbers without inventing a rule.
+- The dispute's effect size and the chance it provokes a response are design
+  parameters (`docs/questions.md` Section 4.4).
+
+### 5.11 Shocks
+
+How used: seeded shocks - commodity price spike, supply-chain disruption,
+currency swing, demand slump - fire at the frequency in
+`docs/parameters.md` (Simulation parameters).
+
+Dataset endorsement:
+
+- v1 shocks are stylized, with trigger odds and magnitudes as design
+  parameters (`docs/questions.md` Section 5). No dataset in the free stack
+  supplies a shock-generating process.
+- A later, data-informed option is scaling shock magnitude by the historical
+  volatility of trade flows (multi-year BACI) and growth (multi-year WDI).
+  This requires downloading several years, not just the baseline year.
+
+## 6. Action-to-mechanic map
+
+For quick reference, which mechanic each action in Section 3 (Action
+vocabulary) primarily drives:
+
+| Action | Primary mechanics it triggers | Data that bounds or explains it |
+|---|---|---|
+| Raise / cut tariff | 5.2 price, 5.3 volume, 5.4 diversion, 5.5 inputs, 5.7 revenue | BACI `F`,`Q`; TRAINS `MFN`,`Pref`; ICIO `D` |
+| Retaliate | Same as tariff change, on multiple partner-sector cells | BACI partner shares; ICIO `D` |
+| Propose trade deal | 5.9 deals, then 5.2-5.7 downstream | TRAINS `MFN - Pref` headroom |
+| Grant exemption | 5.9 floor move, 5.7 revenue cost | TRAINS `Pref` floor, BACI `F` |
+| Subsidize sector | 5.6 output, funded by 5.7 revenue; may provoke 5.10 | ICIO `O`; WDI `GDP` for scale |
+| File dispute | 5.10 pressure, small effect | None; design parameter, advisor can cite BACI exposure |
+| Join / leave bloc | 5.9 preferential tariffs within bloc | TRAINS `Pref` rates for bloc members |
+| Do nothing | 5.8 drift, 5.11 shocks | WDI `g` for baseline drift |
+
+## 7. Reward design (canonical)
+
+Reward is the highest-risk design element because agents will exploit
+whatever it measures. Component signals come from the mechanics in
+Section 5 (output, revenue, welfare/approval); the data establishes these
+signals, the weights are design parameters (Section 1 rule).
+
+| Component | Signal |
+|---|---|
+| Welfare | Consumer purchasing power, producer gains, tariff revenue |
+| Approval | Political survivability of the leader |
+| Sector protection | Employment change in lobbying-weighted sectors |
+| Penalty: world trade collapse | Shared negative reward if global trade volume falls below a threshold |
+| Penalty: reputation | Broken deals and erratic tariff reversals |
+
+Guardrails:
+
+- Log reward by component; investigate any agent whose score comes from one component only.
+- A very high discount factor is not needed here; episodes are short (length in `docs/parameters.md`).
+- Include the shared world-trade penalty so agents do not treat total trade collapse as acceptable.
+- Check for degenerate strategies: maximum tariffs on everything, or zero action forever. If either is optimal, the engine's costs or elasticities need rebalancing.
+- Evaluate behavior, not just score: average tariff levels, retaliation frequency, deal counts, trade volume over time (evaluation detail in `docs/training.md`).
+
+Open reward items (weights, collapse threshold) are tracked in
+`docs/questions.md`.
+
+## 8. How these mechanics are used by the agent layer
+
+The mechanics above are the environment. The agent layer in
+`docs/components/agent.md` consumes them as follows:
+
+- Observation: each actor sees its own WDI/derived stats, its row and column
+  of the tariff and trade matrices (`T`, `F`), a short history of partner
+  actions, the personality vector and global state. All are the derived
+  objects in Section 4.
+- Reward: components are defined in Section 7 (Reward design) above.
+- Learning: the environment is the deterministic engine applying these
+  mechanics, so agents are trained by RL on engine rollouts, not on the
+  datasets directly (`docs/training.md`).
+- Advisor: templated sentences read the same data-backed numbers, for example
+  "this partner sends 22 percent of its exports of this sector to you"
+  (BACI) or "your producers buy 18 percent of this input from that partner"
+  (ICIO).
+
+## 9. Coverage summary
+
+| Mechanic | Data endorsement | Status |
+|---|---|---|
+| Tariff corridor (ceiling/floor) | TRAINS `MFN`, `Pref` | Data-backed, with absolute hard cap |
+| Price effect | BACI unit values, proxy only | Partly data-backed; fraction is a design parameter |
+| Volume response | BACI `F`, elasticities external | Baseline data-backed; elasticity external or proxy |
+| Substitution / diversion | BACI `F`, `RoW` | Data-backed; domestic split is a design parameter |
+| Input-cost propagation | ICIO `D` | Data-backed if ICIO in v1; stylized otherwise |
+| Output / employment | ICIO `O`, WDI `EmpShare` | Data-backed coarse; fine split is design |
+| Tariff revenue | BACI `F` x tariff rate | Fully data-backed |
+| Welfare / approval | BACI, ICIO, WDI exposure; weights external | Partly data-backed; weights are design parameters |
+| Deals / exemptions | TRAINS `MFN - Pref` | Headroom data-backed; thresholds are design parameters |
+| Retaliation / disputes | Exposure legible via BACI and ICIO; no rule | Emergent / design parameters |
+| Shocks | Stylized in v1; multi-year volatility later | Design parameters; optional later data link |
+
+## 10. Open decisions
+
+Open mechanic decisions (sector list and concordances, pass-through rule,
+elasticity source, rest-of-world treatment, ICIO in v1, shock scaling) are
+tracked only in `docs/questions.md`, the single open-decision tracker. Do
+not keep a second list here.
+
+## 11. Risks
+
+- Classification mismatch between HS products (BACI, TRAINS) and ICIO
+  industries can misalign sectors; concordances must be reviewed, not assumed.
+- EU aggregation differs across sources; extra-EU openness and intra-EU flows
+  must be handled per `docs/selected.md`.
+- Known dataset limitations (including TRAINS coverage gaps) are canonical
+  in `docs/data.md`; scenario overlays for understated contested rates must
+  be labelled as assumptions.
+- ICIO tables lag in years and may use different country codes; verify the
+  year and codes against the download.
+- Any "design parameter" promoted to a published default should first get a
+  sensitivity sweep, per the parameter-uncertainty risk in `docs/idea.md`
+  (Risks).
