@@ -1,0 +1,35 @@
+schema: mask
+version: 1
+
+dims:
+  A: number of action types (action.v1.yaml)
+  T: number of tariff tiers
+  M: number of retaliation modes
+  L: number of blocs in world config
+
+flags:
+  type:          {shape: [B, N, A], dtype: bool}
+  raise_tariff:  {shape: [B, N, N, S, T], dtype: bool}
+  cut_tariff:    {shape: [B, N, N, S, T], dtype: bool}
+  retaliate:     {shape: [B, N, N, M], dtype: bool}
+  propose_deal:  {shape: [B, N, N, S], dtype: bool}
+  grant_exemption: {shape: [B, N, N, S], dtype: bool}
+  subsidize:     {shape: [B, N, S, T], dtype: bool}
+  file_dispute:  {shape: [B, N, N], dtype: bool}
+  join_bloc:     {shape: [B, N, L], dtype: bool}
+  leave_bloc:    {shape: [B, N, L], dtype: bool}
+  deal_response: {shape: [B, N, N, S], dtype: bool}   # an offer is waiting
+
+costs:       # used by the constraint filter for multi-slot budgets
+  capital_flat:      {shape: [B, N, A], dtype: float32}
+  capital_tariff:    {shape: [B, N, T], dtype: float32}
+  capital_retaliate: {shape: [B, N, N, M], dtype: float32}
+  capital_subsidize: {shape: [B, N, T], dtype: float32}
+  reserve_subsidize: {shape: [B, N, S, T], dtype: float32}
+
+limits:
+  actions_per_turn: {shape: [B], dtype: int32}
+
+invariants:
+  - type[do_nothing] is true for every valid actor
+  - an actor never has a legal choice that targets itself or a padded slot

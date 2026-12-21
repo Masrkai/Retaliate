@@ -1,5 +1,7 @@
 # Agents: human player and AI opponents
 
+Owner: Person 3, Ahmed Mohamed Fathy Essa (223106563)
+
 Status: design reference for the trade-war simulator in `docs/idea.md` and
 the data-backed mechanics in `docs/components/game_mechanics.md`. This file
 explains what an agent is in this project, the human and AI variants, which
@@ -36,7 +38,7 @@ The human is an agent whose decision core is the user interface, not code.
 | Aspect | How it works |
 |---|---|
 | Decision core | The Godot presentation layer (screens canonical in `docs/components/visuals.md`, Screens and modes) |
-| Observation delivery | Engine state is sent to Godot over the API/event stream sketched in `docs/idea.md` (System architecture); the protocol itself is an open decision tracked in `docs/questions.md` |
+| Observation delivery | Engine state is sent to Godot over the API/event stream sketched in `docs/idea.md` (System architecture); message contents are in Section 9, the transport protocol is an open decision tracked in `docs/questions.md` |
 | Action return | The player picks an action, partner, sector and tier in the decision panel; Godot sends it back to the game controller, which forwards it to the engine |
 | Explainer | The advisor panel fills templated sentences from model outputs, for example retaliation odds and estimated export hit, with no language model (`docs/components/visuals.md`, Screens and modes) |
 | Learner | None. The human does not update weights |
@@ -73,6 +75,125 @@ in `docs/parameters.md` (Personality parameters).
 | Opportunist | Stays neutral until trade diversion offers a clear gain | Exercises third-country diversion logic | Narrow situation coverage |
 
 These double as training opponents and evaluation baselines.
+
+#### 4.1.1 Classical core specifications
+
+**Common interface.** Every core is a batched pure function:
+
+```text
+score(features, personality, mask, rng_key) -> scores for every action choice
+                                             + deal_response
+```
+
+All cores share one selector, so only the scoring differs:
+
+1. Flatten all choices of all action types into one score array.
+2. Add noise scaled by the difficulty noise level; set illegal choices to
+   minus infinity; give `do_nothing` the score `CORE_SCORE_MIN`.
+3. For each action slot (`lax.scan`), take the argmax (ties go to the lowest
+   index). Then disable choices that are now unaffordable (mask `costs`) or
+   that touch an already changed partner-sector cell. A retaliation also
+   disables raise and cut on that partner.
+4. Once `do_nothing` wins, the remaining slots are `do_nothing`.
+
+The selector only removes legality. It never makes an illegal choice legal.
+
+**Randomness.** Each actor's key is derived with `jax.random.fold_in` from
+(seed, game, turn, actor). This keeps results identical whether actors are
+decided one at a time or in a batch.
+
+**Shared signals** (partner `j`, sector `s`, computed in perception):
+
+| Signal | Definition |
+|---|---|
+| `hit[j,s]` | Positive part of `tariff_on_me_delta` at history slot 0 |
+| `relief[j,s]` | Positive part of minus that delta |
+| `x[j,s]` | Decoded exports to `j` in `s` / my total exports, rest of world included |
+| `m[j,s]` | Decoded imports from `j` in `s` / my total imports, rest of world included |
+| `prov[j]` | Sum over `s` of `hit[j,s] * x[j,s]` |
+
+A partner "acted" (retaliation is legal) if any `hit[j,s]` is positive.
+UPPER_CASE names are constants whose values belong in `docs/parameters.md`.
+
+**Tit-for-tat** (`decision.tit_for_tat`)
+
+- Inputs: `hit`, `relief`, `x`, `broken_deal`, `credibility`, deal offers.
+- Personality: `retaliation_proportion` is the chance of answering a raise
+  (forgiveness is one minus it); `trust_decay` is the chance of rejecting an
+  offer from a partner with a broken deal in the history window.
+- Outputs: `retaliate(j, mirror)` when `j` raised and the draw passes, ranked
+  by `1 + prov[j]`; `cut_tariff` by the nearest tier when `j` cut.
+- Deals: accept if the welfare delta is not negative and credibility is at
+  least `DEAL_CRED_MIN`. Never proposes.
+
+**Hawk** (`decision.hawk`)
+
+- Inputs: `hit`, `m`, deal offers.
+- Personality: `aggression` scales pre-emptive raises and sets the tier
+  (`round(aggression * (number of tiers - 1))`); `sector_priority` picks
+  sectors; high `risk_tolerance` (above one half) selects broad retaliation,
+  otherwise sector-matched.
+- Outputs: pre-emptive `raise_tariff(j, s)` where `m[j,s]` is at least
+  `HAWK_SECTOR_IMPORT_MIN`, scored `aggression * sector_priority[s] * m[j,s]`;
+  retaliation scored `1 + prov[j]` on any hit. No cuts.
+- Deals: accept only if the welfare delta is at least
+  `HAWK_DEAL_WELFARE_MIN`. Never proposes.
+
+**Dove** (`decision.dove`)
+
+- Inputs: `hit`, `x`, `m`, deal offers.
+- Personality: `deal_seeking` scales cuts and proposals; `patience` raises the
+  provocation threshold `DOVE_PROVOCATION_BASE * (1 + patience)`.
+- Outputs: `cut_tariff(j, s)` scored `deal_seeking * m[j,s]`;
+  `propose_deal(j, s)` scored `deal_seeking * x[j,s]`; sector-matched
+  retaliation only when `prov[j]` exceeds the threshold; `file_dispute(j)` for
+  a smaller hit.
+- Scores and tiers: cuts use tier index
+  `round(deal_seeking * (number of tiers - 1))`; retaliation scores
+  `1 + prov[j]`; a dispute scores `prov[j]`.
+- Deals: accept if the welfare delta is not negative.
+
+**Utility** (`decision.utility`)
+
+- Inputs: the full perception features, including `input_exposure`,
+  `lobbying`, `reserves` and `political_capital`.
+- Score per legal choice:
+
+  ```text
+  W_WELFARE*dWelfare + W_APPROVAL*dApproval + W_REVENUE*dRevenue
+  + W_SECTOR*(sector_priority . dEmployment)
+  - (1 - risk_tolerance) * p_retaliate(j) * export_exposure(j)
+  - normalized capital cost
+  ```
+
+- Personality: every raise gets `+ W_PERSONA * aggression` and every deal
+  proposal `+ W_PERSONA * deal_seeking`. For deals and disputes, a negative
+  `dWelfare` is multiplied by `(1 - patience)`. `risk_tolerance` enters the
+  score above.
+- Capital cost: the choice's capital cost divided by the capital cap.
+- Estimator: a one-step, first-order use of the public rules in
+  `game_mechanics.md` 5.2 to 5.7 applied to observation fields only. It never
+  calls the engine.
+- `p_retaliate(j)`: smoothed share of my past raises that `j` answered within
+  the history window, starting from `UTIL_RETAL_PRIOR`.
+- Deals: accept if the weighted welfare and approval deltas are not negative.
+
+**Opportunist** (`decision.opportunist`)
+
+- Inputs: `tariff`, `baseline_tariff`, `exports`, `baseline_exports`, `hit`.
+- Signal for `(j,s)`: `j` currently taxes some third country `k` above
+  baseline, `j` has not hit me, and `gain = exports/baseline_exports - 1`
+  exceeds `OPPORTUNIST_GAIN_MIN`. A zero baseline gives gain zero.
+- Personality: `deal_seeking` scales proposals; `sector_priority` scales
+  subsidies; `retaliation_proportion` is the chance of answering a heavy hit
+  (the dove threshold).
+- Outputs: without a signal or hit, `do_nothing`. With a signal,
+  `propose_deal(j, s)` and `subsidize(s, tier)`. With a small hit,
+  `file_dispute(j)`; with a heavy one, sector-matched retaliation.
+- Scores and tiers: a proposal scores `deal_seeking * gain`; a subsidy scores
+  `sector_priority[s] * gain` at the low tier; a dispute scores `prov[j]`;
+  retaliation scores `1 + prov[j]`.
+- Deals: accept if the welfare delta is not negative.
 
 ### 4.2 Learned (trained, non-LLM)
 
@@ -173,6 +294,38 @@ Two levers work in the opposite direction and are worth calling out:
   measurably stronger in round-robin play, not just a different label
   (`docs/training.md`, Evaluation).
 
+### 5.3 Difficulty presets
+
+The lever settings for each level are in `configs/agents/difficulty.yaml`.
+How each lever in 5.1 is delivered:
+
+| Lever | Easy | Normal | Hard and Expert |
+|---|---|---|---|
+| Decision core | Dove | Utility | Learned; Expert adds tit-for-tat |
+| Memory window | 1 turn | Full | Full |
+| Decision noise | High | Normal | Low |
+| Aggression, retaliation proportion | From the dove core (offsets apply to other cores) | Actor values | Actor values |
+| Deal-seeking | Raised by offset | Actor values | Actor values |
+| Patience | Actor values | Actor values | Actor values |
+| Opponent pool | Single | Single | League |
+| Explanation | Advisor setting | Advisor setting | Advisor setting |
+| Personality stability | Fixed | Fixed | Fixed |
+
+- **Precedence:** the preset supplies the default core. A `core` set for an
+  actor in a scenario overrides it. Memory, noise, offsets and pool still come
+  from the preset for every AI actor.
+- Easy has no patience offset: in the dove core, lower patience lowers the
+  provocation threshold, which would make Easy harder.
+
+- Personality offsets are added to the actor's values, then clipped to 0..1.
+- Hard and Expert need a learned checkpoint. Until one is configured, the
+  level is unavailable and loading it fails with a clear message. There is
+  no silent fallback to a weaker core.
+- Expert draws once per actor per turn: with probability `EXPERT_TFT_SHARE`
+  the whole turn comes from tit-for-tat, otherwise from the learned policy.
+  Choosing per turn avoids conflicting slots from two cores.
+- The advisor is an assistance setting, independent of the level.
+
 ## 6. Relationship to the mechanics
 
 The agent layer does not create game mechanics; it consumes the data-backed
@@ -237,7 +390,7 @@ flowchart LR
 | Perception | Turn the raw observation into features (own stats, tariff row/column, partner summaries) | Identity pass-through; hand-built features; learned encoder | Shared across agents where possible (see 7.5) |
 | Memory | Summarize recent turns (partners' last actions, trend flags) | Fixed history window; exponential averages; small recurrent unit | Keep state as arrays so it batches |
 | Personality | Supply the personality vector (`docs/parameters.md`, Personality parameters) | Static config values; randomized per episode; learned embedding | One vector format for classical and neural agents |
-| Decision core | Choose an action preference given features, personality and mask | Tit-for-tat; hawk; dove; utility scorer; neural policy; blended hybrid | The main swap point |
+| Decision core | Choose an action preference given features, personality and mask | Tit-for-tat; hawk; dove; utility scorer; opportunist; neural policy; blended hybrid | The main swap point |
 | Action decoder | Convert factored outputs (type, partner, sector, tier) into a concrete action | One decoder per action schema version | Same decoder serves every decision core |
 | Constraint filter | Enforce hard rules after the decision (tariff ceilings, action budget, cooldowns) | Rule set from config | Final safety net; keeps learned agents inside the game's rules |
 | Explainer | Produce data for the advisor panel (top factors, estimated retaliation odds) | None; feature-attribution summaries; rule traces | Off by default in training; on for the player's trading partners |
@@ -249,13 +402,50 @@ flowchart LR
 |---|---|---|
 | Observation schema | Named fields, fixed shapes, data types, normalization constants, schema version | Fixed maximum number of countries and sectors; smaller scenarios are padded and masked so shapes never change |
 | Mask schema | One legality flag per factored action choice | Produced by the engine only; agents may never override it |
-| Action schema | Action type, partner, sector, tier, per-turn action slots | Same shape for classical and neural agents |
+| Action schema | Action type, partner, sector, tier, retaliation mode, bloc, per-turn action slots, deal responses | Same shape for classical and neural agents |
 | Agent capabilities | Initialize for an episode; decide for a whole batch; explain a decision (optional); save and load state; report schema versions it supports | Coarse, batch-level operations only |
 | Model card | Observation and action schema versions, training config hash, seeds, evaluation ratings, creation date | Required for every saved model; checked when loading |
 
 Compatibility rule: loading a model whose schema version does not match
 the engine's must fail loudly with a clear message. Never silently reshape
 or truncate inputs.
+
+#### 7.3.1 Schema drafts (version 1)
+
+Field-level definitions are in machine-readable form and are not repeated
+here:
+
+- `configs/agents/schemas/observation.v1.yaml`
+- `configs/agents/schemas/mask.v1.yaml`
+- `configs/agents/schemas/action.v1.yaml`
+
+Rules that apply to all three:
+
+- Shapes use named dimensions. Maximum sizes are the upper ends of the
+  ranges in `docs/parameters.md`.
+- Normalization rules are canonical in `docs/data.md` (Normalization table).
+  Classical thresholds are in raw
+  units, so perception undoes the scaling before applying them.
+- Trade flows are divided by the exporter's baseline GDP, so a cell has one
+  value whoever observes it. Imports from rest of world use the importer's.
+- Shares cannot be taken from normalized cells directly, because the constant
+  differs by sector and the GDP by exporter. Perception first decodes each
+  cell into units of my baseline GDP: `flow * sector_constant *
+  share[exporter] / share[me]`, where `share` is `market_size_share`. For
+  imports from rest of world the GDP ratio is one. Clipped cells decode low.
+- No relative-to-baseline flow channel is added: both current and baseline
+  flows are observed, so perception can compute the ratio.
+- While ICIO is deferred, `input_exposure` is filled from the stylized
+  imported-input share; its shape does not change.
+- The applied-tariff matrix is public to every actor, matching the tariff
+  heat-map the human sees. Learned perception still uses its own row and
+  column (4.2).
+- The personality vector is not part of the engine observation. The
+  Personality component supplies it and perception joins it.
+- Deal timing: an offer made on turn t is visible on turn t+1, answered in
+  that turn's `deal_response`, and takes effect the following turn.
+- `deal_response` and the extra exemption `partner` field are proposals
+  until the action vocabulary owner confirms them.
 
 ### 7.4 Registry and configuration
 
@@ -264,6 +454,32 @@ or truncate inputs.
 - Composition table in config: for each country, list which perception, memory, decision core, decoder, filter and explainer to use, plus personality values and an optional checkpoint reference.
 - Policy groups: countries that share the same decision core and checkpoint form a *policy group* (see 7.5).
 - Hot swap in the game: difficulty levels and "AI personality" choices are just alternative composition entries, selectable at scenario start without code changes. The named levels are canonical in Section 5 of this file and are not restated here.
+
+#### 7.4.1 Composition and model card examples
+
+Registry names used in version 1:
+
+| Component | Names |
+|---|---|
+| Perception, memory, personality | `perception.features_v1`, `memory.window`, `personality.static` |
+| Decision core | `decision.tit_for_tat`, `decision.hawk`, `decision.dove`, `decision.utility`, `decision.opportunist`, `decision.learned`, `decision.hybrid`, `decision.human` |
+| Decoder, filter, explainer | `decoder.v1`, `filter.rules_v1`, `explainer.none`, `explainer.rule_trace` |
+
+A full scenario with per-actor entries and policy groups is in
+`configs/scenarios/example_mixed.yaml`. An unknown name, a missing actor or
+a schema version mismatch fails at scenario load.
+
+Model card format (placeholders only; no model has been trained):
+
+```yaml
+name: decision.learned
+version: 0
+schemas: {observation: 1, mask: 1, action: 1}
+training_config_hash: null
+seeds: []
+ratings: {method: null, value: null}
+created: null
+```
 
 ### 7.5 Making it fast while staying modular
 
@@ -286,7 +502,7 @@ Optimization rules:
 2. Compute shared features once. Dyad features (pairwise tariffs, trade shares, recent actions) are calculated once per turn into a cache that every agent reads. Do not let each agent recompute them.
 3. Fixed shapes everywhere. Pad to the maximum country and sector counts and rely on masks. Fixed shapes avoid reallocation and run cleanly under JAX `jit`/`vmap`.
 4. Preallocate buffers. Reuse arrays for observations, masks, and actions across turns. Avoid creating new objects in the hot loop.
-5. Classical agents as array math. Implement tit-for-tat, hawk, dove and utility agents with array operations over the whole batch (compare, score, argmax with mask), never loops over countries.
+5. Classical agents as array math. Implement tit-for-tat, hawk, dove, utility and opportunist agents with array operations over the whole batch (compare, score, argmax with mask), never loops over countries.
 6. Small networks, shared weights. One network per policy group with country-identity and personality inputs, rather than one network per country. This is more modular and faster.
 7. Lazy explanations. Only compute explainer output for the countries the player is currently looking at, and only when the advisor panel requests it.
 8. Constraint filter last and vectorized. One batched pass over all proposed actions.
@@ -321,6 +537,37 @@ enters the registry:
 | No-leak test | Does not read engine state outside its observation (guards against accidental cheating) |
 | Constraint test | After the filter, every action satisfies the game's hard rules |
 
+#### 7.6.1 Test specifications
+
+Every test is parametrized over all registered AI decision cores.
+`decision.learned` and `decision.hybrid` join once a checkpoint exists.
+
+| ID | File under `tests/` | Setup | Action | Pass condition |
+|---|---|---|---|---|
+| AG-01 Mask respect | `property/test_agent_mask.py` | `PROPERTY_STATES` random states and masks, including all-illegal except `do_nothing` | Decide | Every non-`do_nothing` slot and every accept maps to a true mask flag |
+| AG-02 Determinism | `regression/test_agent_determinism.py` | Fixed seed and stored observations | Decide twice, in two processes | Byte-identical actions |
+| AG-03 Batch invariance | `property/test_agent_batch.py` | A batch of games and actors | Decide batched, then one actor at a time with the same keys | Equal actions |
+| AG-04 Shape and schema | `unit/test_agent_schema.py` | Fewest and most actors and sectors allowed; one wrong schema version | Load and decide | Output shapes match action v1; padded entries never targeted; wrong version raises a clear error |
+| AG-05 Swap | `unit/test_agent_swap.py` | The example scenario | Replace one actor's core by config only; run an episode | Episode completes with no code change |
+| AG-06 Latency | `unit/test_agent_latency.py` (marker `perf`) | Full-size game, warm `jit` | Time decision, decode and filter | Each stage within its budget in `parameters.md` 4.3 |
+| AG-07 No-leak | `property/test_agent_noleak.py` | Two engine states with identical observations and different hidden state (other actors' reserves, political capital, personality, RNG) | Decide on both | Identical actions; agent modules import nothing from the engine |
+| AG-08 Constraint | `property/test_agent_constraints.py` | Low political capital and reserves, random raw scores | Filter | Slot count within budget, total cost affordable, no cell changed twice, no tariff above ceiling or below zero |
+
+| AG-09 Flow decoding | `unit/test_agent_flows.py` | Known raw flows with rest of world and unequal GDPs | Encode, then decode in perception | Raw flows and `x`, `m` shares recovered for unclipped cells |
+
+Extra behaviour checks per classical core (`unit/test_classical_cores.py`,
+noise off):
+
+| Core | Scenario | Expected |
+|---|---|---|
+| Tit-for-tat | Partner raises; `retaliation_proportion` 1 | Mirror retaliation against that partner |
+| Tit-for-tat | Partner raises; `retaliation_proportion` 0 | No retaliation |
+| Hawk | No provocation, one large import share, high aggression | Pre-emptive raise on that cell |
+| Dove | Hit below the provocation threshold | No retaliation |
+| Utility | Every option scores below `CORE_SCORE_MIN` | All slots `do_nothing` |
+| Opportunist | No third-country tariff above baseline and no hit | All slots `do_nothing` |
+| Opportunist | Third-country tariff and export gain above the minimum | Deal proposal or subsidy in that sector |
+
 ### 7.7 Extension recipes
 
 | To add... | Steps | What must not change |
@@ -348,3 +595,71 @@ Open decisions for agents (bridge protocol, Hard/Expert checkpoint,
 spectator scope, per-actor personality values) are tracked only in
 `docs/questions.md`, the single open-decision tracker. Do not keep a
 second list here.
+
+## 9. Human-agent handoff
+
+This defines message contents only. Transport and process model belong to
+the presentation owner. Messages are JSON and carry the same observation and
+mask an AI actor gets: this actor's row of `own`, `relations` and `history`,
+plus `public`, `global` and `validity`. Godot never computes outcomes.
+
+**Controller to Godot, once per turn (`turn_state`)**
+
+| Field | Contents |
+|---|---|
+| `type`, `schemas`, `turn`, `actor_id` | Message type, schema versions, turn number, the human's actor |
+| `legend` | Ordered actor ids, sector ids, action types, tiers, modes, blocs (maps array indices to names) |
+| `observation` | Fields of observation v1 as nested arrays, raw units plus normalization constants |
+| `mask` | Flags, costs and action limit from mask v1 |
+| `advisor` | Explainer output when the advisor is on, else null: per partner, estimated retaliation odds and export hit, from observable data only |
+| `news` | Rule-generated events: `{event, actor_id, partner_id, sector_id, value}` |
+
+The dashboard builds its time series from successive messages.
+
+**Godot to controller (`submit_actions`)**
+
+```json
+{
+  "type": "submit_actions",
+  "schemas": {"observation": 1, "mask": 1, "action": 1},
+  "turn": 3,
+  "actor_id": "MEX",
+  "slots": [
+    {"type": "propose_deal", "partner": "CAN", "sector": "S1"}
+  ],
+  "deal_responses": [
+    {"partner": "USA", "sector": "S3", "accept": true}
+  ]
+}
+```
+
+- Omitted slots are `do_nothing`; fields a type does not read are omitted.
+- Unanswered offers are rejected when the turn closes.
+
+**Controller reply:** `{"type": "ack", "turn": 3}` or
+`{"type": "reject", "turn": 3, "slot": 0, "reason": "..."}`. A wrong turn,
+wrong schema version, illegal choice or unaffordable set rejects the whole
+submission. Unlike AI output, human actions are never silently replaced.
+
+In spectator mode, `turn_state` is sent and no submission is expected.
+
+## 10. Layer 2 personality and lobbying values
+
+Per-actor values are in `configs/agents/personalities.yaml` (the config home
+named by `docs/parameters.md`, Personality parameters).
+
+- Inputs: the interim tiers and sector composition in `docs/selected.md`
+  (Layer 1 profile input). Sector composition is a plausibility check only.
+- Method: `aggression` and `risk_tolerance` follow market size and fall with
+  dependence on one partner. `deal_seeking` rises with dependence; the EU's is
+  authored higher than that rule gives. `patience`, `retaliation_proportion`
+  and `trust_decay` are authored judgement.
+- Lobbying follows the shape in `game_mechanics.md` 5.6.
+- `sector_priority` is derived from lobbying, so it is not authored twice.
+- Version 1 treats leader hawkishness and personality `aggression` as one
+  value.
+- Values are **provisional** until computed Layer 1 profiles replace the
+  interim tiers. A sixth sector would need a new lobbying entry and
+  renormalization.
+- These are stylized game settings, not judgements about real governments
+  (`docs/selected.md`).

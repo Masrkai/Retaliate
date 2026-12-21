@@ -1,0 +1,34 @@
+# Composition example: one human, four classical core types, three utility actors.
+# Layers: defaults -> scenario -> per-actor -> personality overrides (later wins).
+# A per-actor core overrides the difficulty preset's core (agent.md 5.3).
+scenario: example_mixed
+config_version: 1
+seed: 42
+schemas: {observation: 1, mask: 1, action: 1}
+difficulty: normal
+defaults:
+  perception: perception.features_v1
+  memory: memory.window
+  personality: personality.static
+  decoder: decoder.v1
+  filter: filter.rules_v1
+  explainer: explainer.none
+actors:
+  USA: {core: decision.hawk, explainer: explainer.rule_trace}
+  CHN: {core: decision.tit_for_tat, explainer: explainer.rule_trace}
+  EU:  {core: decision.utility}
+  JPN: {core: decision.dove}
+  IND: {core: decision.utility}
+  MEX: {core: decision.human}
+  CAN: {core: decision.utility}
+  BRA: {core: decision.opportunist}
+personality_file: configs/agents/personalities.yaml
+personality_overrides:
+  CHN: {patience: 0.90}
+policy_groups:    # derived at load: same core + checkpoint; listed here for review
+  - {core: decision.utility, actors: [EU, IND, CAN]}
+  - {core: decision.hawk, actors: [USA]}
+  - {core: decision.tit_for_tat, actors: [CHN]}
+  - {core: decision.dove, actors: [JPN]}
+  - {core: decision.opportunist, actors: [BRA]}
+  - {core: decision.human, actors: [MEX]}

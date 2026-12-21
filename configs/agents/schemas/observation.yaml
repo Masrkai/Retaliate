@@ -1,0 +1,80 @@
+# Canonical prose: docs/components/agent.md section 7.3. Sizes: docs/parameters.md.
+schema: observation
+version: 1
+
+dims:
+  B: parallel games (runtime)
+  N: actor slots (upper end of the Countries range, parameters.md section 1)
+  S: sector slots (upper end of the Sectors range)
+  H: history slots (upper end of the history window range), index 0 = last applied turn
+  G: number of shock types (game_mechanics.md 5.11)
+
+# norm rules follow docs/data.md "Normalization table" (docs/p2-data, proposed).
+# "ref:<name>" = divide by a fixed config constant, clip to 0..1.
+# "signed:<name>" = divide by a fixed bound, clip to -1..1.
+# "log:<name>" = log ratio to baseline, then signed.
+# "flow" = flow / BASELINE GDP of the exporter / per-sector constant, clip.
+#          Imports from rest of world use the importer's GDP (RoW has none).
+# signed:approval_delta takes approval points / 100 before the bound.
+# Indices [i, j, s] always mean importer i, exporter j, sector s.
+public:   # one copy per game, visible to every actor
+  tariff:          {shape: [B, N, N, S], dtype: float32, norm: divide by tariff ceiling}
+  baseline_tariff: {shape: [B, N, N, S], dtype: float32, norm: divide by tariff ceiling}
+  market_size_share: {shape: [B, N], dtype: float32, norm: none, unit: baseline actor GDP / sum over actors}
+
+global:
+  commodity_price_index: {shape: [B], dtype: float32, norm: "log:commodity_price"}
+  world_demand_index:    {shape: [B], dtype: float32, norm: "log:world_demand"}
+  world_trade_ratio:     {shape: [B], dtype: float32, norm: "ref:world_trade_ratio", unit: fraction of baseline}
+  active_shock:          {shape: [B, G], dtype: bool, norm: none}
+  turn:                  {shape: [B], dtype: int32, norm: none}
+  turns_left:            {shape: [B], dtype: int32, norm: none}
+
+own:      # row n is visible to actor n only
+  actor_index:       {shape: [B, N], dtype: int32, norm: none}
+  growth:            {shape: [B, N], dtype: float32, norm: "signed:growth"}
+  price_level:       {shape: [B, N], dtype: float32, norm: "log:price_level"}
+  openness:          {shape: [B, N], dtype: float32, norm: "ref:openness"}
+  tariff_revenue:    {shape: [B, N], dtype: float32, norm: "ref:tariff_revenue"}
+  reserves:          {shape: [B, N], dtype: float32, norm: "ref:reserves"}
+  approval:          {shape: [B, N], dtype: float32, norm: approval scale in parameters.md}
+  political_capital: {shape: [B, N], dtype: float32, norm: capital cap in parameters.md}
+  hawkishness:       {shape: [B, N], dtype: float32, norm: none}
+  output_share:      {shape: [B, N, S], dtype: float32, norm: none}
+  employment_share:  {shape: [B, N, S], dtype: float32, norm: none}
+  lobbying:          {shape: [B, N, S], dtype: float32, norm: min-max over lobbying range in parameters.md}
+  subsidy_turns_left: {shape: [B, N, S], dtype: int32, norm: none}
+  imports:           {shape: [B, N, N, S], dtype: float32, norm: flow, axes: [game, me, exporter, sector]}
+  exports:           {shape: [B, N, N, S], dtype: float32, norm: flow, axes: [game, me, importer, sector]}
+  baseline_imports:  {shape: [B, N, N, S], dtype: float32, norm: flow}
+  baseline_exports:  {shape: [B, N, N, S], dtype: float32, norm: flow}
+  employment_change:   {shape: [B, N, S], dtype: float32, norm: "signed:employment_change"}
+  # Rest of world is not an actor slot, so its flows are separate fields.
+  row_imports:          {shape: [B, N, S], dtype: float32, norm: flow}
+  row_exports:          {shape: [B, N, S], dtype: float32, norm: flow}
+  baseline_row_imports: {shape: [B, N, S], dtype: float32, norm: flow}
+  baseline_row_exports: {shape: [B, N, S], dtype: float32, norm: flow}
+  input_exposure:    {shape: [B, N, S, N, S], dtype: float32, norm: none, axes: [game, me, downstream_sector, origin, origin_sector]}
+
+relations:   # me x partner
+  credibility:          {shape: [B, N, N], dtype: float32, norm: none}
+  dispute_pressure_in:  {shape: [B, N, N], dtype: float32, norm: "ref:dispute_pressure"}
+  deal_active:          {shape: [B, N, N, S], dtype: bool, norm: none}
+  deal_turns_left:      {shape: [B, N, N, S], dtype: int32, norm: none}
+  offer_pending:        {shape: [B, N, N, S], dtype: bool, norm: none}
+  offer_welfare_delta:  {shape: [B, N, N], dtype: float32, norm: "signed:welfare_delta"}
+  offer_approval_delta: {shape: [B, N, N], dtype: float32, norm: "signed:approval_delta"}
+
+history:     # me x history slot x partner
+  tariff_on_me_delta: {shape: [B, N, H, N, S], dtype: float32, norm: divide by tariff ceiling}
+  my_tariff_delta:    {shape: [B, N, H, N, S], dtype: float32, norm: divide by tariff ceiling}
+  my_exports:         {shape: [B, N, H, N, S], dtype: float32, norm: flow}
+  my_row_exports:     {shape: [B, N, H, S], dtype: float32, norm: flow}
+  broken_deal:        {shape: [B, N, H, N], dtype: bool, norm: none}
+
+validity:    # padding masks
+  actor_valid:   {shape: [B, N], dtype: bool, norm: none}
+  sector_valid:  {shape: [B, S], dtype: bool, norm: none}
+  history_valid: {shape: [B, H], dtype: bool, norm: none}
+
+padding: {float: 0.0, int: 0, bool: false}
