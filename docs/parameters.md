@@ -15,12 +15,32 @@ not measured facts. Measure early and revise.
 | Episode length | 20 to 40 turns | |
 | Actions per turn | 3 to 4 | Per country |
 | Tariff tiers | 3 tiers (low / medium / high) | Define point increments in config |
-| Tariff ceiling | Configurable (for example 100 percent) | Prevents absurd values; observed MFN ceiling in `docs/components/game_mechanics.md` |
-| Implementation lag | 1 turn | Tariff changes chosen this turn apply next turn |
-| Tariff pass-through to prices | 0.5 to 1.0 | Calibrate; sector dependent |
-| Trade elasticity per sector | Wide range from roughly 2 to 8 | Calibrate from literature; treat as *starting points only* |
-| Imported-input share per sector | From input-output data or 0.1 to 0.5 | Drives supply-chain pain |
-| Shock frequency | One per 8 to 12 turns | Shock list: `docs/components/game_mechanics.md` (Shocks) |
+| Tariff ceiling | 100 percent *(starting point)* | Hard cap; observed MFN ceiling in `docs/components/game_mechanics.md` bounds plausibility below it |
+| Implementation lag | 1 turn, uniform all sectors *(decision)* | Tariff changes chosen this turn apply next turn; per-sector lag deferred |
+| Tariff pass-through to prices | 0.8 global *(starting point)* | One global fraction for v1 (Mechanics 5.2); sweep 0.5 to 1.0 (section 5 below) |
+| Trade elasticity | 3.0 interim global *(starting point)* | Literature values per sector replace it at the sector-list lock; sweep roughly 2 to 8 (section 5) |
+| Imported-input share | 0.3 global *(starting point)* | Stylized until ICIO-vs-deferred is decided at kickoff, then per-sector from `D[i,k,j,s]` or stylized shares; sweep 0.1 to 0.5 |
+| Domestic diversion share | 0.4 of displaced demand *(starting point)* | Remainder allocated by baseline shares incl. rest of world (Mechanics 5.4); sweep 0.2 to 0.6 |
+| Welfare weights (consumer/producer/revenue) | 1 / 1 / 1 *(decision)* | Accounting identity, not tuned weights; approval never enters welfare (Mechanics 5.8) |
+| Approval scale, start, baseline | 0 to 100 scale; start 50; baseline 50 *(starting points)* | One political meter (Mechanics 5.8) |
+| Approval weights (price / employment / win) | 0.6 / 0.4 / 0 *(starting points)* | No nationalism/"win" term in v1; sweep price weight (section 5) |
+| Approval drift-back | 0.10 of gap to baseline per turn *(starting point)* | Closes 10 percent of remaining gap each turn; sweep 0.05 to 0.20 |
+| Lobbying multiplier per sector | 0.5 to 2.0, country mean normalized to 1.0 *(starting point)* | Shape in Mechanics 5.6; per-actor values authored with Person 3 |
+| Political capital stock and regeneration | Cap 100, start 100, regenerate 20 per turn *(starting points)* | Action masked when stock is below cost; `do nothing` always legal |
+| Political capital costs | Tariff per cell low/med/high 5/10/15; retaliate pays per targeted cell; deal 10; exemption 10; subsidize 10/15/20; dispute 5; join/leave bloc 15; do nothing 0 *(starting points)* | Retaliate cost sums over targeted cells (Mechanics 5.1, 5.10) |
+| Reserves floor | 0, no borrowing *(decision)* | Subsidies debit reserves and are masked when reserves cannot pay (Mechanics 5.7) |
+| Subsidy output boost | +2 / +5 / +10 percent of sector output for 4 turns (low/med/high tier) *(starting points)* | Boost ends after duration; no renewal roll (Mechanics 5.9) |
+| Subsidy revenue debit | 0.005 / 0.01 / 0.02 of GDP (low/med/high tier) *(starting points)* | Debited from reserves at application (Mechanics 5.9) |
+| Deal duration | 8 turns *(starting point)* | One tier-step cut toward preferential floor, never through it (Mechanics 5.9) |
+| Deal credibility start, kept, broken, drift | Start 0.5; kept deal +0.05; broken deal -0.15; drift closes 0.05 of gap to 0.5 per turn *(starting points)* | Engine supplies signals; acceptance is the partner agent's decision (Mechanics 5.9) |
+| Dispute relations pressure | +1.0 unit on filing; half-life 1 turn (retains 0.5 per turn) *(starting points)* | Signal in target observation only; no automatic tariff change (Mechanics 5.10) |
+| Reward weights (per component) | Equal on normalized components *(starting hypothesis)* | Final weights set with Person 4; components and normalization in Mechanics Reward design |
+| World-trade-collapse penalty | Fires below 0.5 of baseline world trade volume; penalty 1.0 normalized reward units, shared by all actors *(starting points)* | Reward only, never subtracted from welfare (Mechanics Reward design) |
+| Shock frequency | One per 8 to 12 turns, one at a time, uniform draw from the 4-shock list, minimum 4 turns between shocks *(starting points)* | Shock list and forms: `docs/components/game_mechanics.md` (Shocks, 5.11) |
+| Shock: commodity price spike | +0.10 commodity price index, 2 turns *(starting point)* | Stylized; sweep with section 5 |
+| Shock: supply-chain disruption | -0.10 world trade volume, 3 turns *(starting point)* | Stylized; sweep with section 5 |
+| Shock: currency swing | +0.08 import prices for affected country, 2 turns *(starting point)* | External shock only, not an action (Mechanics 5.11) |
+| Shock: demand slump | -0.05 world demand index, 3 turns *(starting point)* | Stylized; sweep with section 5 |
 | History window for observations | 3 to 6 turns | |
 | Country variables per actor | About 10 to 12 | Groups defined in `docs/components/game_mechanics.md` (World model); units/scaling tracked in `docs/questions.md` |
 
@@ -103,3 +123,27 @@ table (`docs/components/agent.md`, Contract tests).
 7. Run agents per policy group on whole batches, and compute shared
    features once per turn (`docs/components/agent.md`, Making it fast
    while staying modular).
+
+## 5. Sensitivity sweeps before defaults lock
+
+Person 1 exit deliverable (`docs/tasks.md`, Person 1; decision tracked
+in `docs/questions.md` Section 6.5). Sweep each parameter below across
+its range before promoting its starting point in section 1 to a locked
+default; report outcomes on the stylized-fact checks and balance
+tournaments (`docs/training.md`), not on score alone.
+
+| Parameter | Sweep range (starting point in section 1) |
+|---|---|
+| Tariff pass-through (global) | 0.5 to 1.0 |
+| Trade elasticity (per sector once locked; interim global) | Roughly 2 to 8 |
+| Imported-input share | 0.1 to 0.5 |
+| Domestic diversion share | 0.2 to 0.6 |
+| Approval price weight (employment weight is the remainder; win stays 0 in v1) | 0.3 to 0.8 |
+| Approval drift-back (fraction of gap per turn) | 0.05 to 0.20 |
+| Political capital regeneration (cost table fixed) | 10 to 30 per turn |
+| World-trade-collapse threshold (fraction of baseline) | 0.3 to 0.7 |
+| Shock magnitudes (section 1 shock rows, scaled together) | 0.5x to 2x starting values |
+
+Lobbying multipliers are swept at country level only after Person 3's
+per-actor table exists; until then the 0.5 to 2.0 range in section 1 is
+the bound, not a tuned distribution.

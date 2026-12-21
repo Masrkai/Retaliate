@@ -37,52 +37,109 @@ once assigned, matching skills (JAX, data, Godot) to the roles.
 | Person 4 | Training and evaluation | `docs/training.md` | `docs/p4-training` |
 | Person 5 | Presentation and integration | `docs/components/visuals.md`, `docs/idea.md`, `docs/questions.md`, `README.md` (new) | `docs/p5-visuals` |
 
+## Blockers and critical path
+
+Snapshot: the repo is docs-only so far (no code, `README.md`,
+`configs/`, schemas, or CI yet). Per-person sections below:
+Person 1 has 2 of 15 items still unchecked (per-sector elasticity
+values, final reward weights - see its status note), Persons 2 to 5
+are fully unchecked (9, 7, 9, 10 items). The full task detail for each person
+stays in those sections; this section only indexes what blocks whom,
+so it does not restate them. Parked items (`docs/questions.md`
+section 7) are not blockers - they are assigned to nobody.
+
+| # | Blocker | Blocks | Owner(s) |
+|---|---|---|---|
+| 0 | No real assignees yet: Person 1 to Person 5 are placeholders, to be matched to JAX, data, and Godot skills before step 2 in Sequence below | Everything | Team |
+| 1 | Joint kickoff (step 1 below): final sector list, and stylized-first vs real-data-first | Concordances, elasticity granularity, all schema shapes | Persons 1 and 2 jointly |
+| 2 | Core economics shapes decided by Person 1 (global pass-through, literature elasticities per sector, proportional diversion, terms-of-trade gains allowed); per-sector values pending blocker 1 | Person 2 concordance granularity, Person 4 Nash benchmark, Person 3 schemas | Persons 1 and 2 (kickoff) |
+| 3 | Welfare, revenue, approval, lobbying shape, political capital, and reward definitions decided by Person 1; final reward weights and tuned collapse threshold pending | Person 3 personalities and lobbying values, Person 4 reward weights, Nash, and degenerate-strategy tests | Person 4, with Person 1 |
+| 4 | Baseline data unverified: TRAINS coverage and baseline-year lock, EU membership pin, normalization, country-size encoding, ICIO-in-v1 vs deferred (`docs/questions.md` sections 3.2 to 3.4) | Person 3 Layer 1 profiles, schemas, normalization constants | Person 2 |
+| 5 | Spikes not run (time-boxed, verdicts only): Person 4 library spike, Person 5 bridge, SVG pipeline, and label spikes (`docs/questions.md` sections 8.1, 8.3, 8.4, 9.1 to 9.3) | Production code for training and presentation; SVG/label results may force a late design change | Persons 4 and 5 |
+| 6 | Process gates: cross-review by at least 2 peers, integration pass, single-editor rule (`docs/parameters.md`: Person 1; `docs/questions.md` and `docs/idea.md`: Person 5) | Mergeable docs; M0 scaffold only after steps 1 to 4 in Sequence below exit | All; integration by Person 5 with Person 1 |
+
+- [ ] Assign real names to Person 1 to Person 5, matched to skills
+  (JAX, data, Godot), before starting step 2 in Sequence below.
+- [ ] Hold the joint kickoff (Persons 1 and 2) and record both
+  decisions in their canonical homes per the assignments below.
+
+Dependency chain:
+
+```text
+[P1+P2 kickoff: sectors + stylized/real] -> P1 economics + P2 concordances/baseline
+  -> P3 schemas/personalities (needs P2 Layer 1 + normalization, P1 lobbying/reward)
+  -> P4 Nash/reward/eval (needs P1 terms-of-trade, P3 difficulty/contract tests)
+  -> P5 bridge (needs P3 human-agent handoff; actor list from P2)
+  -> Cross-review -> Integration (P5/P1) -> M0 scaffold -> M1+
+```
+
+Per-person `Depends on` notes below are the detailed form of this
+chain; update both places together when a dependency changes.
+
 ## Person 1 - Mechanics
 
 Owns: `docs/components/game_mechanics.md`, `docs/parameters.md`.
 
-- [ ] Pass-through: global vs per-sector, and source (questions
+- [x] Pass-through: global vs per-sector, and source (questions
   section 1.1). Record the choice and rationale in Mechanics 5.2.
+  Decided: one global fraction, design-parameter source.
 - [ ] Elasticity: literature values per sector or one stylized value
   for v1, with published ranges (questions section 1.2, Mechanics 5.3).
-- [ ] Substitution and diversion split: domestic vs third-country
+  Decided: literature per sector; per-sector values land at the sector
+  lock, interim global starting value in `docs/parameters.md`.
+- [x] Substitution and diversion split: domestic vs third-country
   shares, per sector or uniform; rest-of-world treatment
   (questions sections 1.3, 4.5, 4.6; Mechanics 5.4).
-- [ ] Terms of trade: can a large importer gain at the partner's
+  Decided: uniform domestic share, remainder by baseline shares,
+  rest of world passive aggregate.
+- [x] Terms of trade: can a large importer gain at the partner's
   expense, or do tariffs always lose for the imposer in v1
   (questions section 1.5). This decides the Nash benchmark shape
-  owned by Person 4.
-- [ ] Welfare decomposition, weights shape, and double-counting
+  owned by Person 4. Decided: unilateral gain possible, mutual Nash
+  worse for both (Mechanics 5.8).
+- [x] Welfare decomposition, weights shape, and double-counting
   rules between consumer, producer, and revenue terms (questions
   section 2.1; Mechanics 5.8 and Reward design).
-- [ ] Revenue use, reserves floor or borrowing limit (questions
-  section 2.2; Mechanics 5.7).
-- [ ] Approval: scale, starting value, weights, drift-back rate
-  (questions section 2.3; Mechanics 5.8).
-- [ ] Lobbying weight shape per sector/country (questions section
+- [x] Revenue use, reserves floor or borrowing limit (questions
+  section 2.2; Mechanics 5.7). Decided: no borrowing, zero floor.
+- [x] Approval: scale, starting value, weights, drift-back rate
+  (questions section 2.3; Mechanics 5.8). Decided: no win term in v1.
+- [x] Lobbying weight shape per sector/country (questions section
   2.4). Final per-actor values are authored with Person 3.
-- [ ] Political capital: cost per action type/tier, regeneration,
+- [x] Political capital: cost per action type/tier, regeneration,
   blocking rules (questions section 2.5; Mechanics 5.1).
-- [ ] Retaliation guardrails beyond the ceiling and action costs;
+- [x] Retaliation guardrails beyond the ceiling and action costs;
   confirm retaliation stays emergent (questions section 4.2).
-- [ ] Deal terms shape, acceptance input, credibility update/decay;
+- [x] Deal terms shape, acceptance input, credibility update/decay;
   subsidy and dispute effect shapes (questions sections 4.3, 4.4;
-  Mechanics 5.9, 5.10).
-- [ ] Implementation lag: uniform or per-sector (questions
-  section 4.1).
-- [ ] v1 shock list with trigger, cooldown, magnitude, duration
-  (questions section 5; Mechanics 5.11).
+  Mechanics 5.9, 5.10). Decided: acceptance is the partner agent's
+  decision on engine signals; dispute has no automatic tariff effect.
+- [x] Implementation lag: uniform or per-sector (questions
+  section 4.1). Decided: uniform.
+- [x] v1 shock list with trigger, cooldown, magnitude, duration
+  (questions section 5; Mechanics 5.11). Decided: 4 stylized shocks,
+  fixed values, historical-volatility scaling deferred.
 - [ ] Reward component definitions and world-trade-collapse penalty
   shape (questions section 6.1; Mechanics Reward design). Final
-  weights are set with Person 4.
-- [ ] Add every resulting numeric value to `docs/parameters.md`
+  weights are set with Person 4. Definitions, normalization, and
+  penalty shape are decided; final weights and tuned threshold wait
+  on Person 4.
+- [x] Add every resulting numeric value to `docs/parameters.md`
   only, marked as target/starting point where unvalidated.
 
 Exit deliverable: decisions above written into Mechanics and
 Parameters, plus a sensitivity-sweep list (questions section 6.5).
+Status: shape decisions written into Mechanics sections 5.1 to 5.11
+and Reward design, starting-point values in `docs/parameters.md`
+sections 1 and 5. Pending portions are only the unchecked items:
+per-sector elasticity values, final reward weights, and the values
+gated below. `docs/questions.md` graduation is Person 5's integration
+pass, not done here.
 
 Depends on: Person 2 for the final sector list (joint decision,
-step 1 below).
+step 1 below), the ICIO-vs-stylized imported-input recommendation,
+and TRAINS preferential headroom for deal magnitudes; Person 3 for
+final per-actor lobbying values; Person 4 for final reward weights.
 
 ## Person 2 - Data
 

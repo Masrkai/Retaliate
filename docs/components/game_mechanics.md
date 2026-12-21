@@ -151,6 +151,22 @@ Dataset endorsement:
 - Action costs, cooldowns and political capital have **no dataset source**;
   they are design parameters in `docs/questions.md` Section 2.5.
 
+Decision (v1), Person 1:
+
+- Implementation lag is uniform for all sectors: changes chosen this turn
+  apply next turn (value in `docs/parameters.md`, Simulation parameters).
+  Per-sector lag is deferred until the sector list is locked and is not
+  needed to make the game playable.
+- Political capital is a per-country stock with a cap and per-turn
+  regeneration (values in `docs/parameters.md`). An action is masked when
+  political capital is below its cost; `do nothing` is always legal, even
+  at zero capital. Retaliate pays the tariff-action cost per targeted
+  cell, so broad retaliation is priced, not free.
+- Tariff revenue accrues to a reserves stock. Subsidies debit reserves;
+  there is no borrowing in v1 (reserves floor at zero), so revenue-funded
+  actions are masked when reserves cannot pay. An exemption's revenue
+  cost is the forgone revenue from the lower rate, not a second debit.
+
 ### 5.2 Price effect
 
 How used: a tariff change raises the landed price of the imported good. Part
@@ -169,6 +185,22 @@ Dataset endorsement:
   the flow. This makes large markets more leveraged, but it is a stylized
   assumption and must be labelled as such.
 
+Decision (v1), Person 1:
+
+- Pass-through is one global fraction for v1, applied to every
+  importer-exporter-sector cell, with the exporter absorbing the
+  remainder (value and sweep range in `docs/parameters.md`). One global
+  value keeps the price mechanic inspectable and testable; dependence-
+  based absorption above is a named later variant, not v1, and must be
+  labelled a stylized assumption if adopted.
+- Source: design parameter. BACI unit values bound and sanity-check the
+  plausible range (proxy only, per Dataset endorsement above); they do
+  not identify the v1 value.
+- Because the exporter absorbs the remainder, a large importer can gain
+  welfare at the partner's expense from a unilateral tariff (terms of
+  trade; see the welfare decision in 5.8). Whether it does in a given
+  case depends on elasticity (5.3) and imported-input costs (5.5).
+
 ### 5.3 Volume and elasticity response
 
 How used: import volumes fall as landed prices rise, scaled by a
@@ -184,6 +216,20 @@ Dataset endorsement:
 - A game-like alternative is a supplier-concentration proxy from BACI: an
   importer with few alternative suppliers is less responsive to price. If
   used, label it a design proxy, not a measured elasticity.
+
+Decision (v1), Person 1:
+
+- Source decision: literature trade elasticities per sector, published as
+  ranges and swept (see `docs/parameters.md`, Sensitivity sweeps), not one
+  stylized value for all sectors. Until the final sector list is locked
+  jointly with Person 2, one interim global starting value applies; it is
+  replaced by per-sector literature values at that lock, not tuned by
+  hand to make outcomes look right.
+- Form: constant-elasticity volume response to the landed-price change
+  from 5.2, floored at zero volume so no cell can go negative. The same
+  elasticity scales the response in both directions (raise and cut).
+- The supplier-concentration proxy above is not v1; it stays a possible
+  later variant, labelled as a design proxy if used.
 
 ### 5.4 Substitution and trade diversion
 
@@ -201,6 +247,24 @@ Dataset endorsement:
   does not disappear when selected actors fight.
 - The domestic-versus-foreign split is a design parameter
   (`docs/questions.md` Section 1.3); BACI cannot observe what did not happen.
+
+Decision (v1), Person 1:
+
+- Two-step split of demand displaced from the targeted partner. First,
+  a domestic-diversion share (one global starting value in
+  `docs/parameters.md`) goes to domestic production in the same sector.
+  The remainder goes to third-country suppliers, including the rest-of-
+  world aggregate, in proportion to their baseline shares in `F[i,:,s]`
+  excluding the targeted partner.
+- Rest of world is a passive aggregate supplier/demand sink in this
+  split (its baseline share is in the proportional allocation), not an
+  acting country. It gains or loses diverted volume mechanically.
+- Per-sector domestic-diversion shares replace the global value only
+  after the sector list and baseline lock (Person 2); the proportional
+  third-country rule does not change. A neutral third country with a
+  positive baseline share therefore gains exports from diversion by
+  construction of the allocation, subject to the stylized-fact ruling
+  in `docs/training.md` (Stylized-fact checks).
 
 ### 5.5 Input-cost propagation
 
@@ -221,6 +285,20 @@ Dataset endorsement:
   data-backed. Whether ICIO is in the v1 core is tracked in
   `docs/questions.md`.
 
+Decision (v1), Person 1:
+
+- Form, whichever source Person 2's kickoff recommendation selects: one
+  propagation step, labelled below the Dataset endorsement. Downstream
+  cost change in industry `k` is its imported-input exposure to the
+  tariffed origin-sector times that cell's landed-price change from
+  5.2. With ICIO, exposure is the `D[i,k,j,s]` coefficient; without it,
+  exposure is the imported-input share parameter for the sector
+  (one global starting value until per-sector values are locked).
+- The input-cost increase is charged once, inside the producer term of
+  welfare (5.8). It is not charged again to consumers, even though part
+  may eventually reach prices in reality - v1 has no second-round
+  price pass-through from producers to consumers.
+
 ### 5.6 Output and employment
 
 How used: export demand changes plus input-cost changes move sector output;
@@ -237,6 +315,17 @@ Dataset endorsement:
 - Lobbying weights themselves have no dataset source; they are Layer 2
   authored values in `docs/selected.md` and `docs/questions.md` Section 2.4.
 
+Decision (v1), Person 1:
+
+- Lobbying enters as a multiplier on a sector's employment change when
+  that change feeds approval (5.8) and the sector-protection reward
+  component. Shape: per-country, per-sector multipliers around a neutral
+  middle, mean-normalized within each country so no country is globally
+  more lobbyable than another by construction (range and normalization
+  in `docs/parameters.md`).
+- Final per-actor values are authored with Person 3 from Person 2's
+  Layer 1 profiles. Person 1 owns this shape; Person 3 owns the table.
+
 ### 5.7 Tariff revenue
 
 How used: tariff revenue accrues each turn as the applicable rate times the
@@ -251,6 +340,12 @@ Dataset endorsement:
   economy.
 - Whether revenue has a floor or borrowing limit is a design parameter
   (`docs/questions.md` Section 2.2).
+
+Decision (v1), Person 1: revenue accrues cell by cell as in Dataset
+endorsement above, normalized for reporting by GDP. There is no
+borrowing in v1: reserves cannot go below their zero floor (5.1), and
+revenue funds subsidies and is the budget the floor constrains. No
+other revenue use is modelled in v1.
 
 ### 5.8 Welfare and approval
 
@@ -268,6 +363,42 @@ Dataset endorsement:
 - Keeping the components logged separately is required regardless, to avoid
   double counting and to support reward design (Section 7, Reward design).
 
+Decision (v1), Person 1 - welfare:
+
+- Decomposition: national welfare change is the sum of three separately
+  logged terms, each with weight one (accounting identity, not a tuned
+  weighting): consumer purchasing-power change, producer
+  gains/losses by sector net of imported-input costs (5.5), and tariff
+  revenue (5.7). Terms-of-trade gains from exporter absorption (5.2)
+  enter only through revenue. There is no separate terms-of-trade term.
+- Double-counting rules: revenue is counted once, as the government
+  term, and is not also added to the consumer or producer terms that
+  financed it; imported-input cost increases are charged only in the
+  producer term; approval is a separate political meter below and is
+  never added into welfare.
+- Consequence for terms of trade (`docs/questions.md` Section 1.5): a
+  large importer *can* gain from a unilateral tariff in v1 when
+  exporter absorption and revenue outweigh consumer and input-cost
+  losses, with the outcome governed by elasticity (5.3) and input
+  exposure (5.5). This decides the Nash benchmark shape for Person 4:
+  interior optimal/Nash tariffs are computable, and the v1 validation
+  target is that mutual Nash tariffs leave both sides worse off than
+  no tariffs, even though the unilateral move can pay.
+
+Decision (v1), Person 1 - approval:
+
+- One meter on a bounded scale with a defined starting value and a
+  baseline it drifts back toward (values in `docs/parameters.md`).
+  Each turn it moves by a weighted sum of: consumer price pain,
+  weighted by import penetration; and employment change, weighted by
+  sector lobbying multipliers (5.6). Relative weights are starting
+  points in `docs/parameters.md`, swept before defaults lock.
+- No nationalism/"win" term in v1: a tariff earns no approval by
+  existing. Approval only records pain and jobs, and drifts back toward
+  baseline by a fixed fraction of the remaining gap each turn (value in
+  `docs/parameters.md`). Adding a win term later is a balance variant,
+  not a v1 mechanic.
+
 ### 5.9 Deals, exemptions and credibility
 
 How used: a trade deal cuts tariffs toward a preset term and is accepted or
@@ -284,6 +415,32 @@ Dataset endorsement:
   dataset source; they are design parameters in `docs/questions.md` Section
   4.3.
 
+Decision (v1), Person 1:
+
+- Deal terms shape: partner, sector(s), a tariff cut of one tier step
+  toward the preferential floor (never through it; headroom per 5.9
+  Dataset endorsement, magnitudes supplied by Person 2 at baseline
+  lock), and a fixed duration in turns (value in `docs/parameters.md`).
+  Acceptance is the partner agent's decision, not an engine formula;
+  the engine supplies the signals an agent needs - estimated welfare
+  and approval change from the deal and the proposer's credibility
+  stock. There is no engine-side acceptance threshold to tune.
+- Credibility is a stock per country pair (values in
+  `docs/parameters.md`): it rises when a deal reaches its duration
+  intact, falls by a larger step when a party raises a covered tariff
+  above its deal level while the deal is active (broken deal), and
+  otherwise drifts back toward its baseline. Credibility is reported
+  in observations and in the reputation reward component (Section 7);
+  it never alters tariff arithmetic directly.
+- Exemption: moves one partner-sector cell one tier step toward its
+  preferential floor, paid for in political capital (5.1); the revenue
+  effect is the lower rate itself, with no second debit.
+- Subsidy: pays political capital plus a revenue debit scaled to the
+  subsidized sector (tier values in `docs/parameters.md`) and boosts
+  that sector's output by the tier amount for a fixed number of turns,
+  after which the boost ends. Any dispute provoked by a subsidy is
+  handled by the dispute action below, not by a separate engine roll.
+
 ### 5.10 Retaliation and disputes
 
 How used: retaliation is emergent from agents' choices, not hard-coded. A
@@ -297,6 +454,25 @@ Dataset endorsement:
   panel can explain these numbers without inventing a rule.
 - The dispute's effect size and the chance it provokes a response are design
   parameters (`docs/questions.md` Section 4.4).
+
+Decision (v1), Person 1:
+
+- Retaliation is emergent only: the engine contains no retaliation rule,
+  trigger, or scripted response. What stops a spiral in v1 is the
+  combination already priced into the mechanics: the hard tariff
+  ceiling, per-cell political-capital costs with regeneration (5.1),
+  consumer-price and input-cost harm to the retaliator itself (5.5,
+  5.8), approval loss (5.8), and the shared world-trade-collapse
+  penalty in reward (Section 7). No additional engine guardrail is
+  added; if tournaments show spirals still dominate, the fix is
+  rebalancing those prices, not a scripted brake.
+- Dispute: filing adds a decaying relations-pressure signal on the
+  target (value and decay in `docs/parameters.md`), visible in the
+  target's observation. It changes no tariff by itself. Whether the
+  target concedes (for example by cutting a tariff next turn) is the
+  target agent's decision, so dispute response probability is a
+  property of the agent population (Person 3 personalities), not an
+  engine dice roll. Seeded RNG governs shocks only.
 
 ### 5.11 Shocks
 
@@ -312,6 +488,20 @@ Dataset endorsement:
 - A later, data-informed option is scaling shock magnitude by the historical
   volatility of trade flows (multi-year BACI) and growth (multi-year WDI).
   This requires downloading several years, not just the baseline year.
+
+Decision (v1), Person 1:
+
+- The v1 shock list is exactly the four stylized shocks in Dataset
+  endorsement above (commodity price spike, supply-chain disruption,
+  currency swing, demand slump), with fixed trigger, cooldown,
+  magnitude, and duration per shock (values in `docs/parameters.md`).
+  Shocks are seeded, fire one at a time at the shared frequency already
+  in `docs/parameters.md`, and are drawn from the list, not stacked.
+- Currency swing is an external shock to the affected country's import
+  prices only. It is not a player or agent action in v1 (currency
+  actions are deferred in `docs/idea.md`, Deferred features).
+- Historical-volatility scaling is deferred: it needs multi-year data
+  (Person 2) and is not required for v1 balance.
 
 ## 6. Action-to-mechanic map
 
@@ -352,6 +542,24 @@ Guardrails:
 - Check for degenerate strategies: maximum tariffs on everything, or zero action forever. If either is optimal, the engine's costs or elasticities need rebalancing.
 - Evaluate behavior, not just score: average tariff levels, retaliation frequency, deal counts, trade volume over time (evaluation detail in `docs/training.md`).
 
+Decision (v1), Person 1:
+
+- Components are exactly the five in the table above, each logged
+  separately and normalized before weighting (welfare relative to GDP,
+  approval relative to its scale, and so on per component), so no
+  component dominates merely by units. The reputation component is
+  driven by broken deals and erratic tariff reversals (5.9 credibility
+  events), not by tariff levels.
+- The world-trade-collapse penalty is shared by all actors and fires
+  when world trade volume falls below a fraction of its baseline
+  (threshold and penalty size in `docs/parameters.md`). It is a reward
+  penalty only; it is not subtracted from welfare (5.8), so the two
+  never double-count the same collapse.
+- Final per-component weights are set with Person 4 (`docs/tasks.md`,
+  Person 4; `docs/questions.md` Section 6.1). Person 1 owns the
+  definitions and normalization here; Person 4 owns the weight proposal
+  and the degenerate-strategy tests that validate them.
+
 Open reward items (weights, collapse threshold) are tracked in
 `docs/questions.md`.
 
@@ -391,10 +599,15 @@ The mechanics above are the environment. The agent layer in
 
 ## 10. Open decisions
 
-Open mechanic decisions (sector list and concordances, pass-through rule,
-elasticity source, rest-of-world treatment, ICIO in v1, shock scaling) are
-tracked only in `docs/questions.md`, the single open-decision tracker. Do
-not keep a second list here.
+Remaining open mechanic items (final sector list and concordances, ICIO
+in v1 vs stylized imported-input share, per-sector values that depend on
+them, and calibrated deal magnitudes from TRAINS headroom) are tracked
+only in `docs/questions.md`, the single open-decision tracker. The v1
+shape decisions in sections 5 and 7 above close the pass-through,
+elasticity-source, substitution/diversion, rest-of-world, welfare,
+approval, retaliation, dispute, and shock-scaling questions as design
+choices; their sector-indexed values land at the Persons 1-2 kickoff.
+Do not keep a second open list here.
 
 ## 11. Risks
 
