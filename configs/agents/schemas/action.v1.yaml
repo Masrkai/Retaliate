@@ -1,0 +1,37 @@
+# Owner: Person 3, Ahmed Mohamed Fathy Essa (223106563). Status: DRAFT.
+# Vocabulary: game_mechanics.md section 3. Items marked "proposed" need Person 1 sign-off.
+schema: action
+version: 1
+
+dims:
+  K: action slots (upper end of the Actions-per-turn range, parameters.md)
+
+enums:
+  type: [do_nothing, raise_tariff, cut_tariff, retaliate, propose_deal,
+         grant_exemption, subsidize, file_dispute, join_bloc, leave_bloc]
+  tier: [low, medium, high]
+  mode: [mirror, sector_matched, broad]
+
+fields:
+  slots:
+    type:    {shape: [B, N, K], dtype: int32}
+    partner: {shape: [B, N, K], dtype: int32}
+    sector:  {shape: [B, N, K], dtype: int32}
+    tier:    {shape: [B, N, K], dtype: int32}
+    mode:    {shape: [B, N, K], dtype: int32}
+    bloc:    {shape: [B, N, K], dtype: int32}
+  deal_response:   # proposed: answers offers, uses no slot
+    accept:  {shape: [B, N, N, S], dtype: bool}
+
+# Fields not listed for a type are set to 0 and ignored (never -1: it wraps in JAX).
+reads:
+  do_nothing:      []
+  raise_tariff:    [partner, sector, tier]
+  cut_tariff:      [partner, sector, tier]
+  retaliate:       [partner, mode]
+  propose_deal:    [partner, sector]
+  grant_exemption: [partner, sector]   # proposed: partner added
+  subsidize:       [sector, tier]
+  file_dispute:    [partner]
+  join_bloc:       [bloc]
+  leave_bloc:      [bloc]
