@@ -1,4 +1,3 @@
-# Owner: Person 3, Ahmed Mohamed Fathy Essa (223106563). Status: DRAFT.
 # Levers: agent.md section 5.1. UPPER_CASE names are constants proposed for
 # parameters.md. Every level uses observation, mask and action schema v1.
 version: 1
