@@ -1,0 +1,12 @@
+[project]
+name = "retaliate"
+version = "0.1.0"
+description = "AI geopolitical trade-war simulator (design phase; see docs/idea.md)"
+requires-python = ">=3.11"
+dependencies = [
+    "pyshp>=3.2", # pure-Python shapefile reader for the Natural Earth conversion/JSON-export scripts in data/natural-earth-spike/
+    "jax[cpu]>=0.4.0", # M3 vectorized env (src/tradewar/envs/); exact version pinned in uv.lock
+]
+
+[tool.uv]
+package = false
