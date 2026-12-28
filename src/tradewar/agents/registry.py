@@ -23,7 +23,15 @@ def register_core(name):
     return decorator
 
 
+def _register_classical_cores():
+    # Namespace packages have no __init__.py side effect, so importing the
+    # classical module here (lazily, at lookup time) is what registers its
+    # cores. Top-level would be circular: classical imports register_core.
+    from tradewar.agents import classical  # noqa: F401
+
+
 def get_core(name):
+    _register_classical_cores()
     try:
         return CORE_REGISTRY[name]
     except KeyError:
@@ -33,6 +41,7 @@ def get_core(name):
 
 
 def core_names():
+    _register_classical_cores()
     return sorted(CORE_REGISTRY)
 
 
