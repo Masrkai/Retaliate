@@ -1,0 +1,23 @@
+.venv/
+__pycache__/
+*.pyc
+godot/.godot/
+models/
+godot/engine_bridge/request.json
+godot/engine_bridge/response.json
+godot/engine_bridge/state.json
+data/natural-earth-spike/*.zip
+data/natural-earth-spike/50m/
+data/natural-earth-spike/10m/
+data/natural-earth-spike/*.png
+# Derived spike copies are local-only; godot/maps/countries-50m.json is the
+# committed runtime copy (see docs/data.md, Natural Earth).
+data/natural-earth-spike/countries-10m.json
+data/natural-earth-spike/countries-50m.json
+*.pyo
+.env
+.env.*
+.DS_Store
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
