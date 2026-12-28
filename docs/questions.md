@@ -48,7 +48,7 @@ Already answered elsewhere - do not re-ask here:
    How fast does approval drift back toward a baseline each turn?
 4. Lobbying: which sectors carry high lobbying weight in which countries,
    and what are the weights? (Lobbying replaces unrest/regime modeling per
-   `docs/idea.md` Scope.)
+   `docs/setting1.md` Scope.)
 5. Political capital: cost per action type and tier, regeneration per
    turn, and which actions are blocked when political capital or revenue
    is low?
@@ -63,7 +63,7 @@ Already answered elsewhere - do not re-ask here:
 2. Baseline: source stack resolved in `docs/data.md` (Recommended stack).
    Open: lock the baseline year after the TRAINS availability check for
    all selected actors (`docs/selected.md`); real data for v1 vs stylized
-   numbers with real data at milestone M7 (`docs/idea.md`, Roadmap); ICIO
+   numbers with real data at milestone M7 (`docs/setting1.md`, Roadmap); ICIO
    in the v1 core vs deferred to M7 with a stylized imported-input share.
 3. Normalization: exact unit, range, and scaling constant per country
    variable for the data dictionary (variable groups in
@@ -72,7 +72,7 @@ Already answered elsewhere - do not re-ask here:
    dependence on one partner) so the stylized-fact check in
    `docs/training.md` (Stylized-fact checks) can pass?
 
-## 4. Dynamics: retaliation, deals, blocs, subsidies (see `docs/components/game_mechanics.md` Core turn mechanics; `docs/idea.md` System architecture)
+## 4. Dynamics: retaliation, deals, blocs, subsidies (see `docs/components/game_mechanics.md` Core turn mechanics; `docs/setting1.md` System architecture)
 
 1. Timing: is the implementation lag (value in `docs/parameters.md`)
    enough for all sectors, or do some sectors need a longer lag before
@@ -99,10 +99,10 @@ Already answered elsewhere - do not re-ask here:
    duration, and state-dependent trigger conditions? Fixed stylized
    values vs historical-volatility scaling?
 2. Currency swing: confirm it is only an external shock to import prices,
-   not a player action (currency actions deferred in `docs/idea.md`,
+   not a player action (currency actions deferred in `docs/setting1.md`,
    Deferred features), and define its effect size.
 
-## 6. Reward, balance and validation (see `docs/components/game_mechanics.md` Reward design; `docs/training.md` Evaluation; `docs/idea.md` Risks)
+## 6. Reward, balance and validation (see `docs/components/game_mechanics.md` Reward design; `docs/training.md` Evaluation; `docs/setting1.md` Risks)
 
 1. Resolved at M4 (2026-12-25): reward weights welfare 1.0, approval 1.0,
    sector protection 0.25, world-trade collapse 1.0, reputation 1.0
@@ -126,7 +126,7 @@ Already answered elsewhere - do not re-ask here:
    share, approval weights - ranges in `docs/parameters.md`) get published
    ranges and sweeps before defaults are locked?
 
-## 7. Parked - explicitly out of scope for v1 (see `docs/idea.md` Scope and Deferred features)
+## 7. Parked - explicitly out of scope for v1 (see `docs/setting1.md` Scope and Deferred features)
 
 Do not design these now; revisit only behind a new milestone.
 
@@ -146,7 +146,7 @@ Do not design these now; revisit only behind a new milestone.
 ## 8. Presentation and tooling (see `docs/components/visuals.md`, `docs/components/agent.md`)
 
 1. Godot-to-Python bridge: protocol and process model for observations
-   and player actions (engine/Godot separation in `docs/idea.md`,
+   and player actions (engine/Godot separation in `docs/setting1.md`,
    System architecture). Godot never computes trade outcomes.
 2. Boundary dataset for the world map: resolved - Natural
    Earth Admin-0 Countries, public domain (canonical record in

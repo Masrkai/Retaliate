@@ -134,7 +134,7 @@ method is the stdlib oracle for M1 only.
 
 These checks are referenced by `docs/selected.md`,
 `docs/components/game_mechanics.md`, and the testing table in
-`docs/idea.md`:
+`docs/setting1.md`:
 
 1. Retaliation lowers trade and welfare for both sides.
 2. Larger economies are hurt less by a bilateral war.
@@ -177,5 +177,5 @@ canonical in `CONTRIBUTING.md`. Training-relevant choices:
 | Analysis plots | matplotlib / Plotly | |
 
 Optional / deferred: a graph encoder only if you later scale to many
-countries (see Deferred in `docs/idea.md`); Mesa only for quick rule
+countries (see Deferred in `docs/setting1.md`); Mesa only for quick rule
 prototyping.

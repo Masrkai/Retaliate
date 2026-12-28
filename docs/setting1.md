@@ -166,7 +166,7 @@ tradewar/
 +-- README.md
 +-- CONTRIBUTING.md          # stack mandate, repo and docs rules (canonical)
 +-- docs/
-|   +-- idea.md              # this blueprint index
+|   +-- setting1.md          # this blueprint index (Setting 1)
 |   +-- parameters.md        # all numeric parameters and performance targets
 |   +-- training.md          # pipeline, Nash benchmark, evaluation
 |   +-- data.md              # dataset needs, licensing, provenance
@@ -285,7 +285,7 @@ actions; financial sanctions; export controls; investment screening; full
 CGE calibration; non-trade geopolitics. Add one at a time, each behind its
 own milestone. Open questions about the parked items are tracked in
 `docs/questions.md` (Parked). Exception: currency and exchange-rate
-actions are promoted to a parallel blueprint in `docs/idea2.md`, which
+actions are promoted to a parallel blueprint in `docs/setting2.md`, which
 reuses this base engine with currency-specific deltas.
 
 ## 10. Sources consulted

@@ -17,7 +17,7 @@ tradewar/benchmark/nash.py, so the engine and the benchmark cannot
 drift apart. Agents are external (docs/components/agent.md): this
 engine only validates, queues (1-turn implementation lag), applies,
 and computes outcomes. It is stdlib-only for now; the JAX/vectorized
-production engine is M3 in docs/idea.md (Roadmap).
+production engine is M3 in docs/setting1.md (Roadmap).
 """
 import json
 import sys

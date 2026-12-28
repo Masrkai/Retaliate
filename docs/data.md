@@ -4,7 +4,7 @@ Last checked: 2026-12-20 (licensing and pricing). TRAINS availability
 checked: 2026-12-21 (see Baseline year lock proposal).
 
 Purpose: record which external datasets can be used to calibrate the
-trade-war simulator described in `docs/idea.md`, and under what access
+trade-war simulator described in `docs/setting1.md`, and under what access
 terms. This file is the canonical home for dataset needs, access,
 licensing, preprocessing, and provenance; other docs link here instead
 of restating dataset verdicts. These datasets do not train the agent
@@ -107,7 +107,7 @@ or dataset version. Every file used needs a provenance-log entry
   - Where preferential lines are missing but MFN lines are reported,
     WITS-derived bilateral series can show spikes because the MFN rate
     stands in for the missing preferential rate (reported in the CEPR
-    VoxEU column linked in `docs/idea.md`, Sources consulted). Treat
+    VoxEU column linked in `docs/setting1.md`, Sources consulted). Treat
     any bilateral cell for a year without preferential lines as MFN
     only, and flag it in the provenance log.
   - Tariff data are reported in HS vintages that can differ from the
@@ -308,7 +308,7 @@ Decision rule:
 
 Status: proposal for the joint kickoff with Person 1. The sector count
 stays in `docs/parameters.md`; the list below fits the 5-sector
-starting point and uses the example sectors from `docs/idea.md`.
+starting point and uses the example sectors from `docs/setting1.md`.
 
 Proposed sectors:
 
@@ -377,7 +377,7 @@ concordances disagree and one needs revision.
 ### Versioning and pinning
 
 - The machine-readable concordances are generated at the M0 scaffold
-  into `configs/world/` (layout in `docs/idea.md`, Proposed project
+  into `configs/world/` (layout in `docs/setting1.md`, Proposed project
   layout), as text CSV files named with a version suffix, for example
   `hs_to_sector_v0.1.0.csv` and `isic_to_sector_v0.1.0.csv`.
 - Any change to a row bumps the version; the version in use is recorded

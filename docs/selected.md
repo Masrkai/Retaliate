@@ -23,7 +23,7 @@ access and licensing terms are in `docs/data.md`. Counts are in
 ## Selected actors
 
 8 actors: 7 countries and 1 bloc. This is the example list from
-`docs/idea.md` (Scope), confirmed unchanged. This table is the canonical
+`docs/setting1.md` (Scope), confirmed unchanged. This table is the canonical
 actor list.
 
 | # | Actor | Codes for data filtering | Type | Why included |
@@ -70,7 +70,7 @@ The EU participates as **one actor**, not as member states.
   so that it is comparable with the country actors.
 - The exact EU membership list is the member states at the baseline
   year. Pin the list in the world config when the baseline is built
-  (milestone M7 in `docs/idea.md`, Roadmap) and record it there; do not
+  (milestone M7 in `docs/setting1.md`, Roadmap) and record it there; do not
   change it silently between baseline builds. Pinning it is tracked in
   `docs/questions.md`.
 
@@ -131,7 +131,7 @@ Layer 2 - personality sketch (authored, not in any dataset):
   (`docs/components/agent.md`, Learned).
 - Personalities are intentionally stylized. They are not inferred
   from real leaders' records, and the game must not present them as
-  judgements about real governments (`docs/idea.md`, Scope and Risks).
+  judgements about real governments (`docs/setting1.md`, Scope and Risks).
 
 ## Still open
 

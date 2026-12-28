@@ -1,6 +1,6 @@
 # Visuals: Strategic World Map (Godot Presentation Layer)
 
-Status: Decision and design reference for the presentation layer. Godot is the only presentation layer (`docs/idea.md`, Technology decisions). This file is the canonical home for presentation: screens, map, art direction, and visual rules. Values or choices marked *(target)* or *(starting point)* are proposals to validate, not measured facts.
+Status: Decision and design reference for the presentation layer. Godot is the only presentation layer (`docs/setting1.md`, Technology decisions). This file is the canonical home for presentation: screens, map, art direction, and visual rules. Values or choices marked *(target)* or *(starting point)* are proposals to validate, not measured facts.
 
 ## 1. Scope
 
@@ -16,9 +16,9 @@ In scope (v1):
 Out of scope (v1) and deferred:
 
 - Any 3D terrain or globe rendering. The map is `Node2D`-based.
-- Fog of war / unexplored grey-out. Deferred (`docs/idea.md`, Scope and
+- Fog of war / unexplored grey-out. Deferred (`docs/setting1.md`, Scope and
   Deferred features); add only behind a later milestone, as a shader if ever.
-- Game, engine, or agent logic in Godot. Godot displays state and sends player actions; the Python engine computes outcomes (see `docs/idea.md`, System architecture).
+- Game, engine, or agent logic in Godot. Godot displays state and sends player actions; the Python engine computes outcomes (see `docs/setting1.md`, System architecture).
 
 ### Screens and modes (canonical)
 
@@ -138,7 +138,7 @@ Do not build the whole map pipeline on assumption. Validate it first on three ha
 
 Pipeline:
 
-1. Obtain real-world boundary data from Natural Earth Admin-0 Countries (public domain; canonical license record in `docs/data.md`, Natural Earth). Record source, version, and any simplification tolerance in the project provenance log (canonical fields in `docs/data.md`, Provenance log). Check terms before release (`docs/idea.md`, Risks). Scale is a *starting point* (1:50m, compared against 1:10m in this spike); pin the exact version, download date, final scale/simplification tolerance, and projection in the provenance log at download.
+1. Obtain real-world boundary data from Natural Earth Admin-0 Countries (public domain; canonical license record in `docs/data.md`, Natural Earth). Record source, version, and any simplification tolerance in the project provenance log (canonical fields in `docs/data.md`, Provenance log). Check terms before release (`docs/setting1.md`, Risks). Scale is a *starting point* (1:50m, compared against 1:10m in this spike); pin the exact version, download date, final scale/simplification tolerance, and projection in the provenance log at download.
 2. Author/clean the SVG in Inkscape: region paths keyed by the stable `id` from `regions.csv`, plus border strokes.
 3. Convert at build/import time to `Polygon2D` pieces and `Line2D` borders, preserving holes, winding, and multi-polygon regions. The conversion tooling (editor import, editor plugin, or offline script) is chosen by the spike; a simple runtime GDScript SVG parser is *not* assumed to exist.
 4. Verify crispness at minimum and maximum zoom from geometry, not from a raster texture. A ThorVG texture import may be used for prototypes or static backdrops only.
@@ -210,7 +210,7 @@ list here.
 
 ## 10. Deferred
 
-- Fog of war shader, if a later milestone lifts the exclusion in `docs/idea.md` (Scope).
+- Fog of war shader, if a later milestone lifts the exclusion in `docs/setting1.md` (Scope).
 - 3D terrain/globe presentation.
 - C# scripts, unless profiling shows GDScript is a bottleneck.
 - Flags or icon markers on regions; text labels only in v1.

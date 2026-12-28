@@ -2,7 +2,7 @@
 
 A trade-war simulator: tariff decisions by 8 countries/blocs, classical
 and learned agents, and a 2D Godot presentation layer. Start with the
-blueprint index in `docs/idea.md`; it links the canonical home of every
+blueprint index in `docs/setting1.md`; it links the canonical home of every
 topic (actors, mechanics, data, agents, visuals, training, parameters,
 open questions). The stack mandate (JAX, Polars, docs and repo rules)
 is canonical in `CONTRIBUTING.md`. Task tracking is in `docs/tasks.md`.
@@ -51,7 +51,7 @@ PYTHONPATH=src uv run python -m tradewar.envs.benchmark
 The benchmark prints unilateral-optimal and Nash tariffs for the
 two-country/one-sector calibration with its validation checks.
 
-## Layout (proposed in `docs/idea.md` section 4)
+## Layout (proposed in `docs/setting1.md` section 4)
 
 - `docs/` - design documentation (source of truth, see `CONTRIBUTING.md`)
 - `godot/` - presentation layer only; no game outcomes computed there

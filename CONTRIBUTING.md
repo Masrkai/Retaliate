@@ -36,7 +36,7 @@ Use, from start to finish and for performance reasons:
 ## Documentation DRY rule
 
 - Every fact, table, parameter, and decision has exactly one canonical
-  home file (see the map in `docs/idea.md`). Other files link to it and
+  home file (see the map in `docs/setting1.md`). Other files link to it and
   keep at most a one-paragraph summary - they do not restate the detail.
 - Before adding detail to a doc, check whether a specialized doc already
   owns the topic; if it goes deep there, remove the detail here.

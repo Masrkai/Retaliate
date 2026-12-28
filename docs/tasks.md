@@ -1,7 +1,7 @@
 # Tasks: M0 design closure and scaffolding
 
 Status: task tracker for closing the pre-implementation decisions and
-starting milestone M0 (`docs/idea.md`, Roadmap). This file tracks who
+starting milestone M0 (`docs/setting1.md`, Roadmap). This file tracks who
 does what. It is not a second open-decision list: open decisions stay
 only in `docs/questions.md`, numeric values stay only in
 `docs/parameters.md`, and the stack mandate stays only in
@@ -19,7 +19,7 @@ once assigned, matching skills (JAX, data, Godot) to the roles.
 - Single-editor rule to avoid merge collisions:
   - `docs/parameters.md`: Person 1 only. Others propose values in
     their PR description.
-  - `docs/questions.md` and `docs/idea.md`: Person 5 (integrator)
+  - `docs/questions.md` and `docs/setting1.md`: Person 5 (integrator)
     only. Others propose wording in their PR description.
 - Each person edits only the canonical file(s) they own (see
   assignment below). Cross-file changes go through the owner.
@@ -35,7 +35,7 @@ once assigned, matching skills (JAX, data, Godot) to the roles.
 | Person 2 | Data | `docs/data.md`, `docs/selected.md` | `docs/p2-data` |
 | Person 3 | Agents | `docs/components/agent.md` | `docs/p3-agents` |
 | Person 4 | Training and evaluation | `docs/training.md` | `docs/p4-training` |
-| Person 5 | Presentation and integration | `docs/components/visuals.md`, `docs/idea.md`, `docs/questions.md`, `README.md` (new) | `docs/p5-visuals` |
+| Person 5 | Presentation and integration | `docs/components/visuals.md`, `docs/setting1.md`, `docs/questions.md`, `README.md` (new) | `docs/p5-visuals` |
 
 ## Blockers and critical path
 
@@ -56,7 +56,7 @@ section 7) are not blockers - they are assigned to nobody.
 | 3 | Welfare, revenue, approval, lobbying shape, political capital, and reward definitions decided by Person 1; final reward weights and tuned collapse threshold pending | Person 3 personalities and lobbying values, Person 4 reward weights, Nash, and degenerate-strategy tests | Person 4, with Person 1 |
 | 4 | Baseline data unverified: TRAINS coverage and baseline-year lock, EU membership pin, normalization, country-size encoding, ICIO-in-v1 vs deferred (`docs/questions.md` sections 3.2 to 3.4) | Person 3 Layer 1 profiles, schemas, normalization constants | Person 2 |
 | 5 | Spikes not run (time-boxed, verdicts only): Person 4 library spike, Person 5 bridge, SVG pipeline, and label spikes (`docs/questions.md` sections 8.1, 8.3, 8.4, 9.1 to 9.3) | Production code for training and presentation; SVG/label results may force a late design change | Persons 4 and 5 |
-| 6 | Process gates: cross-review by at least 2 peers, integration pass, single-editor rule (`docs/parameters.md`: Person 1; `docs/questions.md` and `docs/idea.md`: Person 5) | Mergeable docs; M0 scaffold only after steps 1 to 4 in Sequence below exit | All; integration by Person 5 with Person 1 |
+| 6 | Process gates: cross-review by at least 2 peers, integration pass, single-editor rule (`docs/parameters.md`: Person 1; `docs/questions.md` and `docs/setting1.md`: Person 5) | Mergeable docs; M0 scaffold only after steps 1 to 4 in Sequence below exit | All; integration by Person 5 with Person 1 |
 
 - [ ] Assign real names to Person 1 to Person 5, matched to skills
   (JAX, data, Godot), before starting step 2 in Sequence below.
@@ -208,7 +208,7 @@ Owns: `docs/components/agent.md`.
 - [x] Contract-test list turned into test specifications from the
   table in agent.md section 7.6 (mask respect, determinism, batch
   invariance, shape/schema, swap, latency, no-leak, constraint),
-  ready for the `tests/` layout in `docs/idea.md` section 4.
+  ready for the `tests/` layout in `docs/setting1.md` section 4.
   Implemented in `tests/unit/test_classical_agents.py`; the latency
   test is deferred to M3 JAX measurement.
 - [x] Registry and config composition example: one scenario with
@@ -287,7 +287,7 @@ Depends on: Person 1 (terms of trade, reward components); Person 3
 
 ## Person 5 - Presentation and integration
 
-Owns: `docs/components/visuals.md`, `docs/idea.md`,
+Owns: `docs/components/visuals.md`, `docs/setting1.md`,
 `docs/questions.md`, and the new `README.md`.
 
 - [x] Bridge spike: Godot-to-Python protocol and process model for
@@ -314,9 +314,9 @@ Owns: `docs/components/visuals.md`, `docs/idea.md`,
 - [ ] Spectator mode scope: full league or classical agents only
   (questions section 8.7).
 - [x] `README.md` draft: what the project is, doc map link to
-  `docs/idea.md`, stack link to `CONTRIBUTING.md`, how to read the
+  `docs/setting1.md`, stack link to `CONTRIBUTING.md`, how to read the
   docs. No restated detail.
-- [x] M0 scaffold proposal based on `docs/idea.md` section 4:
+- [x] M0 scaffold proposal based on `docs/setting1.md` section 4:
   directory layout, config layout, CI skeleton idea. Proposal
   only in this phase; implementation after the sequence below.
   Implemented slice (2026-12-23): `README.md`,
@@ -325,7 +325,7 @@ Owns: `docs/components/visuals.md`, `docs/idea.md`,
   Full M0 exit (data dictionary, config/agent schemas, baseline
   locks) remains tracked in the Person 1 to 4 sections above.
 - [ ] Integration pass (after cross-review): move resolved items
-  out of `docs/questions.md`, update `docs/idea.md` links if
+  out of `docs/questions.md`, update `docs/setting1.md` links if
   ownership changed, run a DRY/link audit across all docs, and
   tick off tasks in this file.
 
@@ -351,9 +351,9 @@ Depends on: Person 2 (actor list); Person 3 (human-agent handoff).
    agreed values to `docs/parameters.md`, graduate resolved items
    in `docs/questions.md`, DRY/link audit.
 5. M0 scaffold: create `README.md` final, `configs/`, schema
-   files, and CI skeleton from the `docs/idea.md` section 4
+   files, and CI skeleton from the `docs/setting1.md` section 4
    layout. Only after steps 1 to 4 exit.
-6. Milestones M1 onward follow `docs/idea.md` section 6; new tasks
+6. Milestones M1 onward follow `docs/setting1.md` section 6; new tasks
    are added to this file by the integrator, with owners.
 
 ## Milestone M2 status (2026-12-24)
@@ -369,7 +369,7 @@ engine (mock engine kept as spike fallback). Decisions taken: stylized
 baseline for M2 with real data at M7, ICIO deferred to M7, interim
 global elasticity/input-share values until the sector lock.
 
-Exit criterion (idea.md Roadmap): met by unit tests - varied
+Exit criterion (setting1.md Roadmap): met by unit tests - varied
 classical dynamics headlessly, contract suite passing (latency test
 deferred to M3), stylized facts checked in controlled cases
 (retaliation lowers both sides, third country gains from diversion,
@@ -395,7 +395,7 @@ PettingZoo library (JAX-native parallel wrapper only), Python >=3.11
 with CPU JAX pinned in `uv.lock`, `action_budget` factored action
 slots per actor, interim equal-weight reward (final weights M4).
 
-Exit criterion (idea.md Roadmap): met - equivalence tests against
+Exit criterion (setting1.md Roadmap): met - equivalence tests against
 the M2 oracle pass in `tests/unit/test_jax_env.py` (outcome algebra,
 multi-turn steps, mask, determinism, batch invariance), latency
 contract deferred from M2 is covered by the measured throughput
@@ -423,7 +423,7 @@ independent factored masked slot heads, pure self-play with a dense
 finishing phase continued from checkpoint, headless controller use
 only (Godot wiring is M6).
 
-Exit criterion (idea.md Roadmap): met on the development machine -
+Exit criterion (setting1.md Roadmap): met on the development machine -
 BC held-out slot match 0.825; PPO self-play episode reward -0.263 to
 -0.020 sampled (-0.013 greedy); paired-seed focal evaluation (20 seeds)
 beats utility (+0.214), hawk (+1.773), and the mixed roster (+0.221),
@@ -441,7 +441,7 @@ calibration (M7). Next milestone: M5.
 
 - Every non-parked item in `docs/questions.md` sections 1 to 6,
   8, and 9 is either resolved in its canonical home or explicitly
-  deferred to a named milestone in `docs/idea.md` section 6.
+  deferred to a named milestone in `docs/setting1.md` section 6.
 - No numeric value exists outside `docs/parameters.md`; no open
   list exists outside `docs/questions.md`.
 - Spike verdicts for library choice, Nash method, Godot bridge,
@@ -452,9 +452,9 @@ calibration (M7). Next milestone: M5.
 ## Risks
 
 - Merge collisions on `parameters.md`, `questions.md`, and
-  `idea.md` if the single-editor rule is ignored.
+  `setting1.md` if the single-editor rule is ignored.
 - Coding before concordances and pass-through/elasticity decisions
-  are locked; see Risks in `docs/idea.md` section 7 and Mechanics
+  are locked; see Risks in `docs/setting1.md` section 7 and Mechanics
   section 11.
 - SVG and label spikes forcing a late design change: `Polygon2D`
   has no built-in hit-testing and a ThorVG texture import is not
@@ -466,4 +466,4 @@ calibration (M7). Next milestone: M5.
   Godot-strong, reassign Persons 3, 4, and 5 before step 2
   rather than mid-flight.
 - Scope creep toward the parked items; deferred features stay in
-  `docs/idea.md` section 9 behind new milestones.
+  `docs/setting1.md` section 9 behind new milestones.

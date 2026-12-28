@@ -1,7 +1,7 @@
 [project]
 name = "retaliate"
 version = "0.1.0"
-description = "AI geopolitical trade-war simulator (design phase; see docs/idea.md)"
+description = "AI geopolitical trade-war simulator (design phase; see docs/setting1.md)"
 requires-python = ">=3.11"
 dependencies = [
     "pyshp>=3.2", # pure-Python shapefile reader for the Natural Earth conversion/JSON-export scripts in data/natural-earth-spike/

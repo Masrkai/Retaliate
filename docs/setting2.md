@@ -1,9 +1,9 @@
-# AI Currency War Simulator: Parallel Blueprint (idea2)
+# AI Currency War Simulator: Parallel Blueprint (Setting 2)
 
 Status: parallel design companion to the trade-war blueprint in
-`docs/idea.md`. This file does not replace or fork the canonical homes
+`docs/setting1.md`. This file does not replace or fork the canonical homes
 listed there. It promotes one parked item - currency and exchange-rate
-actions, parked in `docs/idea.md` (Deferred features) and
+actions, parked in `docs/setting1.md` (Deferred features) and
 `docs/questions.md` (Parked) - into a second playable variant that runs
 on the same base engine, agents, Godot presentation layer, and training
 stack. Shared mechanics, stack rules, and numeric values stay in their
@@ -23,14 +23,14 @@ minister / central bank governor against AI-controlled counterparts, one
 simultaneous turn (one quarter, value in `docs/parameters.md`) at a time.
 
 No free-text diplomacy, no LLMs, and no forecasting claims - the same
-scope rules as `docs/idea.md` (Scope) apply unchanged.
+scope rules as `docs/setting1.md` (Scope) apply unchanged.
 
 ## 2. What is reused unchanged
 
 | Piece | Reuse |
 |---|---|
-| Engine/agent separation | Agents see an observation plus legality mask and return an action; the engine never decides (`docs/idea.md`, System architecture). Classical and learned agents stay interchangeable. |
-| Turn lifecycle | Simultaneous actions, 1-turn implementation lag, validate, apply, compute, update meter, fire shocks, log (`docs/idea.md`, Turn lifecycle). The lag value stays canonical in `docs/parameters.md`. |
+| Engine/agent separation | Agents see an observation plus legality mask and return an action; the engine never decides (`docs/setting1.md`, System architecture). Classical and learned agents stay interchangeable. |
+| Turn lifecycle | Simultaneous actions, 1-turn implementation lag, validate, apply, compute, update meter, fire shocks, log (`docs/setting1.md`, Turn lifecycle). The lag value stays canonical in `docs/parameters.md`. |
 | Flow core | Baseline flow matrix `F[i,j,s]`, constant-elasticity volume response, proportional diversion to third suppliers and rest of world, one-step imported-input cost, component-logged welfare with no double counting (`docs/components/game_mechanics.md`, sections 5.2 to 5.8). Only the price-change driver changes (see section 4). |
 | Political layer | One approval meter driven by price pain and employment, political capital gating actions, lobbying multipliers per sector (`docs/components/game_mechanics.md`, sections 5.1, 5.6, 5.8). |
 | Benchmark method | Dense-grid best responses iterated to a fixed point on the shared engine payoff (`docs/training.md`, Benchmark; solver pattern in `src/tradewar/benchmark/nash.py`). |
@@ -181,7 +181,7 @@ works across both variants because it replays recorded actions.
 
 Work proceeds on its own standalone branch and is discussed with at
 least 2 peers before code, per `CONTRIBUTING.md`. The main-engine
-milestones in `docs/idea.md` (Roadmap) are not blocked; shared schemas
+milestones in `docs/setting1.md` (Roadmap) are not blocked; shared schemas
 are touched only at the C3 gate below.
 
 | Step | Deliverable | Exit criterion |
@@ -190,7 +190,7 @@ are touched only at the C3 gate below.
 | C1 - engine plus benchmark (MVP) | `src/tradewar/engine/currency_two_country.py` following the structure and file protocol of `src/tradewar/engine/two_country.py` (stdlib only, same request types plus the section 4 actions); `src/tradewar/benchmark/currency_nash.py` reusing the grid best-response pattern in `src/tradewar/benchmark/nash.py`; unit tests for mask, reserves floor, zero-volume floor, determinism, and the section 6 checks | Benchmark runs and its validation outcomes are recorded in `docs/training.md`; engine and benchmark share one payoff source. |
 | C2 - playable Godot slice | Mock/generalized FX state through the existing bridge (pattern of `src/tradewar/engine/mock_engine.py`): map tint, decision panel, dashboard series, scenario switch selects engine id `currency_two_country_one_sector` vs the main engine | A human can play devalue/intervene/accord turns against a tit-for-tat stand-in in the existing Godot scene shell. |
 | C3 - multi-actor classical agents | Generalize the currency engine to the selected actor/sector counts in `docs/parameters.md`; register the section 7 classical cores in the agent registry | Contract tests pass (`docs/components/agent.md`, Contract tests) and a balance tournament shows always-devalue and never-move are non-optimal. Decision gate: extract helpers shared identically with the main engine (volume response, diversion, component logging) into one place; keep FX-specific code separate. |
-| C4 - JAX vectorization and learning | JAX environment wrapper and behavior cloning/PPO self-play reusing the main pipeline order (`docs/idea.md`, Roadmap M3 to M5) | Throughput target in `docs/parameters.md` met for the currency env; learned agents pass the degenerate-strategy audits. |
+| C4 - JAX vectorization and learning | JAX environment wrapper and behavior cloning/PPO self-play reusing the main pipeline order (`docs/setting1.md`, Roadmap M3 to M5) | Throughput target in `docs/parameters.md` met for the currency env; learned agents pass the degenerate-strategy audits. |
 | C5 - playable build | Scenario presets (competitive-devaluation spiral, one-sided devaluation vs basket, reserve-defense crisis, accord negotiation), spectator mode, save/load and replay via the shared controller | End-to-end play within the latency budgets in `docs/parameters.md`. |
 | C6 - data calibration | Real baseline pass per section 7 data needs; sensitivity sweeps published with ranges | Baseline roughly matches observed FX pass-through and flow patterns; simplifications labelled in `docs/data.md`. |
 
@@ -205,7 +205,7 @@ Bilateral target rates and pegs (basket index only in v1); policy-rate
 and capital-control actions; reserve accumulation from trade balance;
 carry-trade and hot-flow dynamics; speculative attack events beyond
 the shared shock list; graph encoder and opponent models (already
-deferred for the main game in `docs/idea.md`, Deferred features). Each
+deferred for the main game in `docs/setting1.md`, Deferred features). Each
 is added behind its own milestone after C3, one at a time.
 
 ## 10. Risks
@@ -214,7 +214,7 @@ is added behind its own milestone after C3, one at a time.
    treated as a C1/C3 exit test, not tuned after the fact.
 2. Parameter uncertainty in FX pass-through and inflation feed -
    published ranges and sweeps before defaults lock, same rule as
-   `docs/idea.md` (Risks).
+   `docs/setting1.md` (Risks).
 3. Schema drift between the two variants - mitigated by the C3
    extraction gate and by keeping observation/action contracts shared.
 4. Scope creep toward full macroeconomics (monetary policy, fiscal

@@ -1,6 +1,6 @@
 # Game mechanics: data-backed design
 
-Status: design reference for the trade-war simulator in `docs/idea.md`. This
+Status: design reference for the trade-war simulator in `docs/setting1.md`. This
 file explains each mechanic, how it is used during play, and which dataset
 from `docs/data.md` endorses it. This file is also the canonical home for
 the world model, the action vocabulary, and reward design. Values marked
@@ -211,7 +211,7 @@ Dataset endorsement:
 - The baseline volumes `F` are from BACI. The *elasticity* is not identified
   by a single baseline year; `docs/questions.md` Section 1.2 leaves the source
   open. The defensible v1 choice is literature values per sector, published
-  as ranges and swept for sensitivity per `docs/idea.md` (Risks, parameter
+  as ranges and swept for sensitivity per `docs/setting1.md` (Risks, parameter
   uncertainty).
 - A game-like alternative is a supplier-concentration proxy from BACI: an
   importer with few alternative suppliers is less responsive to price. If
@@ -499,7 +499,7 @@ Decision (v1), Person 1:
   in `docs/parameters.md`, and are drawn from the list, not stacked.
 - Currency swing is an external shock to the affected country's import
   prices only. It is not a player or agent action in v1 (currency
-  actions are deferred in `docs/idea.md`, Deferred features).
+  actions are deferred in `docs/setting1.md`, Deferred features).
 - Historical-volatility scaling is deferred: it needs multi-year data
   (Person 2) and is not required for v1 balance.
 
@@ -621,5 +621,5 @@ Do not keep a second open list here.
 - ICIO tables lag in years and may use different country codes; verify the
   year and codes against the download.
 - Any "design parameter" promoted to a published default should first get a
-  sensitivity sweep, per the parameter-uncertainty risk in `docs/idea.md`
+  sensitivity sweep, per the parameter-uncertainty risk in `docs/setting1.md`
   (Risks).

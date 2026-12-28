@@ -1,6 +1,6 @@
 # Agents: human player and AI opponents
 
-Status: design reference for the trade-war simulator in `docs/idea.md` and
+Status: design reference for the trade-war simulator in `docs/setting1.md` and
 the data-backed mechanics in `docs/components/game_mechanics.md`. This file
 explains what an agent is in this project, the human and AI variants, which
 architectures fit, and how difficulty is raised or lowered.
@@ -9,7 +9,7 @@ architectures fit, and how difficulty is raised or lowered.
 
 An agent is anything that maps an **observation** plus a **legality mask** to
 an **action**, without the engine knowing how the choice was made. This is the
-separation in `docs/idea.md` (System architecture): the engine knows nothing about how
+separation in `docs/setting1.md` (System architecture): the engine knows nothing about how
 agents decide, and a classical agent and a neural agent are interchangeable.
 
 The same contracts apply to every agent, human included. The contract
@@ -23,7 +23,7 @@ Two consequences matter for the rest of this file:
    state outside the observation, so neither side can cheat.
 2. The action is always the structured vocabulary canonical in
    `docs/components/game_mechanics.md` (Action vocabulary). There is no
-   free-text diplomacy and no LLM of any kind (`docs/idea.md`, Scope).
+   free-text diplomacy and no LLM of any kind (`docs/setting1.md`, Scope).
 
 In multi-agent RL terms, this is a parallel (simultaneous-action)
 environment: every actor acts on the same turn, and tariff changes land
@@ -36,7 +36,7 @@ The human is an agent whose decision core is the user interface, not code.
 | Aspect | How it works |
 |---|---|
 | Decision core | The Godot presentation layer (screens canonical in `docs/components/visuals.md`, Screens and modes) |
-| Observation delivery | Engine state is sent to Godot over the API/event stream sketched in `docs/idea.md` (System architecture); the protocol itself is an open decision tracked in `docs/questions.md` |
+| Observation delivery | Engine state is sent to Godot over the API/event stream sketched in `docs/setting1.md` (System architecture); the protocol itself is an open decision tracked in `docs/questions.md` |
 | Action return | The player picks an action, partner, sector and tier in the decision panel; Godot sends it back to the game controller, which forwards it to the engine |
 | Explainer | The advisor panel fills templated sentences from model outputs, for example retaliation odds and estimated export hit, with no language model (`docs/components/visuals.md`, Screens and modes) |
 | Learner | None. The human does not update weights |
@@ -60,7 +60,7 @@ file and is not restated here.
 ### 4.1 Classical (no training required)
 
 These are built first in the roadmap - playable at milestone M2, before any
-learning (Roadmap in `docs/idea.md`). This table is the canonical classical
+learning (Roadmap in `docs/setting1.md`). This table is the canonical classical
 taxonomy. The personality parameter vector layered on any type is canonical
 in `docs/parameters.md` (Personality parameters).
 
@@ -117,10 +117,10 @@ are not restated here.
 
 | Architecture | Why it does not fit | Legitimate secondary use |
 |---|---|---|
-| VAE | Learns a distribution over data samples; state is already small, so compression buys little | Offline latent opponent/personality embedding - but opponent modelling is deferred (`docs/idea.md`, Deferred features) |
+| VAE | Learns a distribution over data samples; state is already small, so compression buys little | Offline latent opponent/personality embedding - but opponent modelling is deferred (`docs/setting1.md`, Deferred features) |
 | GAN | Needs a generator/discriminator game; adds instability over direct behavior cloning | GAIL-style adversarial imitation offline, if BC proves too brittle |
 | Diffusion policy | Multiple denoising steps to emit a small discrete action, against the decision-core latency budget and model-size target in `docs/parameters.md` | Offline scenario/shock generation to diversify the league |
-| LLM / any language model | Excluded by scope (`docs/idea.md`, Scope); game has no free text, and templated advisor sentences replace it | None in this version |
+| LLM / any language model | Excluded by scope (`docs/setting1.md`, Scope); game has no free text, and templated advisor sentences replace it | None in this version |
 
 ### 4.4 Benchmark agents (validation only)
 
