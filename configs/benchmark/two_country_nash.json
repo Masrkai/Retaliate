@@ -1,0 +1,7 @@
+{
+  "comment": "M1 Nash benchmark solver settings (method in docs/training.md section 2): dense grid best responses with smallest-tariff tie-breaking, iterated to a fixed point. grid_step is the tariff grid resolution; tolerance is the fixed-point convergence threshold in tariff units.",
+  "engine_config": "configs/world/two_country_one_sector.json",
+  "grid_step": 0.001,
+  "tolerance": 0.002,
+  "max_iterations": 100
+}

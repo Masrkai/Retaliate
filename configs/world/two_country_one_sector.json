@@ -1,0 +1,25 @@
+{
+  "comment": "M1 stylized two-country, one-sector benchmark world. Pass-through, elasticity, imported-input share, domestic diversion share, and tariff ceiling mirror the starting points in docs/parameters.md section 1 (interim global elasticity until the sector lock). Country/flow values are a synthetic calibration chosen so a unilateral tariff can pay while mutual Nash tariffs leave both sides worse off (docs/components/game_mechanics.md 5.8); they are not measured data. Shapes: docs/components/game_mechanics.md 5.2, 5.3, 5.4, 5.5, 5.7, 5.8.",
+  "sector": {"id": "manufacturing", "name": "Manufacturing (benchmark sector)"},
+  "pass_through": 0.8,
+  "trade_elasticity": 3.0,
+  "imported_input_share": 0.3,
+  "domestic_diversion_share": 0.4,
+  "tariff_ceiling": 1.0,
+  "countries": [
+    {
+      "id": "A",
+      "name": "Country A (large)",
+      "gdp": 100.0,
+      "domestic_output": 30.0,
+      "imports_from": {"B": 80.0}
+    },
+    {
+      "id": "B",
+      "name": "Country B (small)",
+      "gdp": 60.0,
+      "domestic_output": 18.0,
+      "imports_from": {"A": 50.0}
+    }
+  ]
+}
