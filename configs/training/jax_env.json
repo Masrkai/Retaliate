@@ -1,0 +1,6 @@
+{
+  "comment": "M3 JAX environment settings (docs/training.md, M3 implementation). episode_length mirrors the lower bound of the 20-40 turn range in docs/parameters.md section 1; num_envs mirrors the 64-256 parallel-environments range in docs/parameters.md section 2.",
+  "episode_length": 20,
+  "num_envs": 256,
+  "seed": 20261225
+}
