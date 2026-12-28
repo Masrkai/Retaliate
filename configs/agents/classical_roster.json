@@ -1,0 +1,42 @@
+{
+  "comment": "M2 Layer 2 roster: registry core name plus personality vector per actor (vector fields canonical in docs/parameters.md Personality parameters; values are stylized design choices informed by docs/selected.md Layer 1 sketches, not judgements about real governments). Hard/Expert presets need learned policies (M4) and are not defined here.",
+  "schema_version": 1,
+  "difficulty_presets": {
+    "easy": {"core": "dove"},
+    "normal": {"core": "utility"}
+  },
+  "composition": {
+    "USA": {
+      "core": "utility",
+      "personality": {"aggression": 0.65, "retaliation_proportion": 0.85, "patience": 0.55, "deal_seeking": 0.35, "risk_tolerance": 0.55, "trust_decay": 0.35, "sector_priority": {"agri_food": 0.5, "energy": 0.6, "steel_metals": 0.8, "electronics": 0.9, "services": 0.2}}
+    },
+    "CHN": {
+      "core": "hawk",
+      "personality": {"aggression": 0.75, "retaliation_proportion": 0.9, "patience": 0.5, "deal_seeking": 0.3, "risk_tolerance": 0.6, "trust_decay": 0.4, "sector_priority": {"agri_food": 0.5, "energy": 0.7, "steel_metals": 0.85, "electronics": 0.95, "services": 0.25}}
+    },
+    "EU": {
+      "core": "utility",
+      "personality": {"aggression": 0.35, "retaliation_proportion": 0.7, "patience": 0.75, "deal_seeking": 0.85, "risk_tolerance": 0.35, "trust_decay": 0.2, "sector_priority": {"agri_food": 0.8, "energy": 0.5, "steel_metals": 0.7, "electronics": 0.6, "services": 0.3}}
+    },
+    "JPN": {
+      "core": "dove",
+      "personality": {"aggression": 0.25, "retaliation_proportion": 0.4, "patience": 0.8, "deal_seeking": 0.8, "risk_tolerance": 0.3, "trust_decay": 0.25, "sector_priority": {"agri_food": 0.4, "energy": 0.5, "steel_metals": 0.7, "electronics": 0.9, "services": 0.4}}
+    },
+    "IND": {
+      "core": "opportunist",
+      "personality": {"aggression": 0.4, "retaliation_proportion": 0.5, "patience": 0.7, "deal_seeking": 0.6, "risk_tolerance": 0.5, "trust_decay": 0.3, "sector_priority": {"agri_food": 0.9, "energy": 0.7, "steel_metals": 0.5, "electronics": 0.5, "services": 0.4}}
+    },
+    "MEX": {
+      "core": "dove",
+      "personality": {"aggression": 0.3, "retaliation_proportion": 0.45, "patience": 0.65, "deal_seeking": 0.75, "risk_tolerance": 0.35, "trust_decay": 0.3, "sector_priority": {"agri_food": 0.5, "energy": 0.6, "steel_metals": 0.7, "electronics": 0.8, "services": 0.4}}
+    },
+    "CAN": {
+      "core": "tit_for_tat",
+      "personality": {"aggression": 0.45, "retaliation_proportion": 0.8, "patience": 0.6, "deal_seeking": 0.7, "risk_tolerance": 0.4, "trust_decay": 0.2, "sector_priority": {"agri_food": 0.7, "energy": 0.9, "steel_metals": 0.7, "electronics": 0.5, "services": 0.3}}
+    },
+    "BRA": {
+      "core": "tit_for_tat",
+      "personality": {"aggression": 0.5, "retaliation_proportion": 0.7, "patience": 0.6, "deal_seeking": 0.55, "risk_tolerance": 0.5, "trust_decay": 0.35, "sector_priority": {"agri_food": 0.95, "energy": 0.85, "steel_metals": 0.6, "electronics": 0.4, "services": 0.45}}
+    }
+  }
+}
