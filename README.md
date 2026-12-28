@@ -1,11 +1,41 @@
 # retaliate
 
-A trade-war simulator: tariff decisions by 8 countries/blocs, classical
-and learned agents, and a 2D Godot presentation layer. Start with the
-blueprint index in `docs/setting1.md`; it links the canonical home of every
-topic (actors, mechanics, data, agents, visuals, training, parameters,
-open questions). The stack mandate (JAX, Polars, docs and repo rules)
-is canonical in `CONTRIBUTING.md`. Task tracking is in `docs/tasks.md`.
+Pick a fight. Watch the world answer.
+
+`retaliate` is a playable multi-agent economic game. You lead one of
+8 countries/blocs: each turn, pick a partner, a sector, and a move -
+then every other leader moves at the same time. Watch tit-for-tat
+retaliation, hawks escalate, doves concede, and third countries profit
+from diverted trade, while prices, jobs, revenue, and your approval
+move with every decision. The trap is built into both settings: the
+move that pays when you make it alone leaves everyone worse off when
+the whole world answers at once - a tariff spiral in Setting 1, a
+competitive-devaluation spiral in Setting 2, where relative prices end
+unchanged but the inflation bill remains.
+
+Your opponents are real agents, not one fixed script: classical
+personalities (tit-for-tat, hawk, dove, utility, opportunist) first,
+then learned agents trained by behavior cloning and PPO self-play in
+JAX - with no LLM chat in between, because a tariff hike or a
+devaluation is itself the message. A transparent Godot map shows the
+moves, and a computed Nash benchmark checks whether the agents behave
+sensibly.
+
+Two settings, one platform, one modular architecture: shared engine,
+agent contracts, training stack, turn lifecycle, and presentation
+layer, with only setting-specific deltas changed (the price driver -
+tariff matrix vs. exchange-rate index - action vocabulary, reward
+readings, and classical cores). Shared language (actor, sector, turn,
+observation, mask, action, welfare, approval) stays setting-neutral;
+setting terms (tariff tier, devalue, and so on) stay inside their own
+setting. Setting 1 (`docs/setting1.md`) is built through M4: a playable
+Godot prototype on the M2 engine plus headless learned agents.
+Setting 2 (`docs/setting2.md`) is the parallel currency-war blueprint
+(C0-C6) on the same platform. Start with the blueprint index in
+`docs/setting1.md`; it links the canonical home of every topic (actors,
+mechanics, data, agents, visuals, training, parameters, open
+questions). The stack mandate (JAX, Polars, docs and repo rules) is
+canonical in `CONTRIBUTING.md`. Task tracking is in `docs/tasks.md`.
 
 Current state: M0 scaffolding slice (playable Godot map prototype
 through the bridge spike), the M1 headless two-country/one-sector
