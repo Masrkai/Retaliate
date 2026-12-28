@@ -1,0 +1,38 @@
+extends Node
+## One-shot Python process per request (M2 engine, was the M0 spike).
+## Godot writes a JSON request, runs src/tradewar/engine/multi_country.py
+## with request/response/state file paths, then reads the JSON response.
+## Godot sends player actions only; the engine owns all outcomes and the
+## registered classical agents decide for the other actors.
+## See docs/components/visuals.md section 7.
+
+const REQUEST_PATH := "res://engine_bridge/request.json"
+const RESPONSE_PATH := "res://engine_bridge/response.json"
+const STATE_PATH := "res://engine_bridge/state.json"
+const ENGINE_SCRIPT := "res://../src/tradewar/engine/multi_country.py"
+
+
+func request(payload: Dictionary) -> Dictionary:
+	var file := FileAccess.open(REQUEST_PATH, FileAccess.WRITE)
+	if file == null:
+		push_error("EngineBridge: cannot write request file")
+		return {}
+	file.store_string(JSON.stringify(payload))
+	file.close()
+
+	var output: Array = []
+	var code := OS.execute("python3", [
+		ProjectSettings.globalize_path(ENGINE_SCRIPT),
+		ProjectSettings.globalize_path(REQUEST_PATH),
+		ProjectSettings.globalize_path(RESPONSE_PATH),
+		ProjectSettings.globalize_path(STATE_PATH),
+	], output, true)
+	if code != 0:
+		push_error("EngineBridge: engine exited %d: %s" % [code, "".join(output)])
+		return {}
+
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(RESPONSE_PATH))
+	if parsed is Dictionary:
+		return parsed
+	push_error("EngineBridge: invalid engine response")
+	return {}
