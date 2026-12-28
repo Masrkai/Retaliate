@@ -1,0 +1,28 @@
+{
+  "comment": "M0 spike world config. Actor set matches docs/selected.md; sector ids and coefficients are placeholders pending the Persons 1+2 kickoff and Person 1 values in docs/parameters.md. Not calibrated data.",
+  "actors": [
+    {"id": "USA", "name": "United States", "weight": 0.25},
+    {"id": "CHN", "name": "China", "weight": 0.18},
+    {"id": "EU", "name": "European Union", "weight": 0.17},
+    {"id": "JPN", "name": "Japan", "weight": 0.05},
+    {"id": "IND", "name": "India", "weight": 0.04},
+    {"id": "MEX", "name": "Mexico", "weight": 0.015},
+    {"id": "CAN", "name": "Canada", "weight": 0.02},
+    {"id": "BRA", "name": "Brazil", "weight": 0.02}
+  ],
+  "sectors": [
+    {"id": "agri_food", "name": "Agri-food"},
+    {"id": "energy", "name": "Energy"},
+    {"id": "steel_metals", "name": "Steel and metals"},
+    {"id": "electronics", "name": "Electronics"},
+    {"id": "services", "name": "Services"}
+  ],
+  "tariff_ceiling": 1.0,
+  "coefficients": {
+    "consumer_loss": 0.18,
+    "terms_of_trade_gain": 0.04,
+    "revenue_per_weighted_tariff": 1200.0,
+    "approval_revenue_weight": 0.004,
+    "approval_gdp_weight": 1.5
+  }
+}
