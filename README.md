@@ -1,0 +1,68 @@
+# retaliate
+
+A trade-war simulator: tariff decisions by 8 countries/blocs, classical
+and learned agents, and a 2D Godot presentation layer. Start with the
+blueprint index in `docs/idea.md`; it links the canonical home of every
+topic (actors, mechanics, data, agents, visuals, training, parameters,
+open questions). The stack mandate (JAX, Polars, docs and repo rules)
+is canonical in `CONTRIBUTING.md`. Task tracking is in `docs/tasks.md`.
+
+Current state: M0 scaffolding slice (playable Godot map prototype
+through the bridge spike), the M1 headless two-country/one-sector
+engine with its Nash benchmark (`src/tradewar/engine/two_country.py`,
+`src/tradewar/benchmark/nash.py`; method in `docs/training.md`
+section 2), M2: the stylized selected-actor engine with registered
+classical agents (`src/tradewar/engine/multi_country.py`,
+`src/tradewar/agents/`, `src/tradewar/game/controller.py`), M3:
+the JAX vectorized parallel env mirroring the M2 engine
+(`src/tradewar/envs/jax_env.py`; method and measured throughput in
+`docs/training.md` section 1), and M4: behavior cloning plus PPO
+self-play learned agents (`src/tradewar/training/`,
+`src/tradewar/agents/learned.py`; measured results in
+`docs/training.md` section 1 and `docs/tasks.md` Milestone M4 status).
+The Godot prototype now runs on the M2 engine through the same bridge;
+the M0 mock engine remains as a spike fallback with its tests. See the
+spike verdicts in `docs/components/visuals.md` section 7.
+
+## Run the map prototype
+
+Requires Godot 4.6 on PATH and Python 3 on PATH (the bridge launches
+`python3` per request).
+
+```sh
+cd /home/masrkai/Programs/retaliate   # adjust to your clone path
+godot --path godot
+```
+
+Controls: mouse wheel zooms toward the pointer, right/middle-drag
+pans, hover highlights a region, click selects it. The left panel is
+the decision panel (choose actor/partner/sector, set a tariff, end
+the turn to watch the classical agents react); the right panel shows
+engine metrics. "Reset game" restarts the engine state.
+
+## Run the engine tests and the M1 benchmark
+
+```sh
+uv run python -m unittest discover -s tests/unit -v
+PYTHONPATH=src uv run python -m tradewar.benchmark.nash
+PYTHONPATH=src uv run python -m tradewar.envs.benchmark
+```
+
+The benchmark prints unilateral-optimal and Nash tariffs for the
+two-country/one-sector calibration with its validation checks.
+
+## Layout (proposed in `docs/idea.md` section 4)
+
+- `docs/` - design documentation (source of truth, see `CONTRIBUTING.md`)
+- `godot/` - presentation layer only; no game outcomes computed there
+- `src/tradewar/engine/` - engine code (mock spike, M1 two-country engine, M2 multi-country engine)
+- `src/tradewar/envs/` - M3 JAX vectorized parallel env + throughput benchmark
+- `src/tradewar/agents/` - versioned agent contracts, registry, classical cores (M2), learned core (M4)
+- `src/tradewar/training/` - M4 pure-JAX policy, behavior cloning, PPO self-play, evaluation
+- `src/tradewar/game/` - headless turn controller (M2)
+- `src/tradewar/benchmark/` - Nash/optimal-tariff test oracle (M1)
+- `configs/world/` - world configs (spike, M1 benchmark, M2 stylized)
+- `configs/agents/` - classical roster composition (M2)
+- `data/natural-earth-spike/` - boundary-data spike scripts/provenance
+- `tests/unit/` - unit tests (stdlib suites, plus JAX env tests at M3)
+- `configs/training/` - JAX env settings (M3), BC/PPO settings (M4)

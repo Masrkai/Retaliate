@@ -138,11 +138,59 @@ Do not build the whole map pipeline on assumption. Validate it first on three ha
 
 Pipeline:
 
-1. Obtain real-world boundary data from a source whose license permits this use; record source, version, and any simplification tolerance in the project provenance log (canonical fields in `docs/data.md`, Provenance log). Check terms before release (`docs/idea.md`, Risks). The specific source is tracked in `docs/questions.md`.
+1. Obtain real-world boundary data from Natural Earth Admin-0 Countries (public domain; canonical license record in `docs/data.md`, Natural Earth). Record source, version, and any simplification tolerance in the project provenance log (canonical fields in `docs/data.md`, Provenance log). Check terms before release (`docs/idea.md`, Risks). Scale is a *starting point* (1:50m, compared against 1:10m in this spike); pin the exact version, download date, final scale/simplification tolerance, and projection in the provenance log at download.
 2. Author/clean the SVG in Inkscape: region paths keyed by the stable `id` from `regions.csv`, plus border strokes.
 3. Convert at build/import time to `Polygon2D` pieces and `Line2D` borders, preserving holes, winding, and multi-polygon regions. The conversion tooling (editor import, editor plugin, or offline script) is chosen by the spike; a simple runtime GDScript SVG parser is *not* assumed to exist.
 4. Verify crispness at minimum and maximum zoom from geometry, not from a raster texture. A ThorVG texture import may be used for prototypes or static backdrops only.
 5. Hit-testing: `Polygon2D` has no built-in hover signal. The spike must also pick the mechanism (point-in-polygon tests against region pieces, or physics areas) and confirm it stays fast with the full region count.
+
+Spike verdict so far (2026-12-22; Natural Earth 5.1.1; scripts
+in `data/natural-earth-spike/`): offline-script conversion
+works and preserves the hard cases - Vietnam (concave), South
+Africa with its Lesotho hole (opposite-winding inner ring, area
+matching Lesotho), and Japan (34 rings at 1:50m, 109 at 1:10m);
+Inkscape opened and rendered the generated 1:50m SVGs. Totals:
+242 features / 1,632 rings / 99,613 points at 1:50m versus
+258 / 4,293 / 548,471 at 1:10m. Hit-testing verdict: per-ring
+bounding-box rejection plus `Geometry2D.is_point_in_polygon`,
+even-odd across a region's rings (Godot 4.6.3 headless) -
+worst-case ocean scan about 0.7 ms at 1:50m and 1.3 ms at 1:10m,
+versus 4.6 ms and 22.9 ms without the bbox reject. The spike
+scene in `godot/` builds all 242 regions as `Polygon2D`/`Line2D`
+pieces with actor colors from `godot/maps/regions.csv` (verified
+headless 2026-12-23). Still open: the visual zoom-crispness
+editor check and the final scale lock.
+
+Bridge spike verdict (2026-12-23): one-shot stdlib Python process
+per request - Godot writes `request.json`, runs
+`src/tradewar/engine/mock_engine.py` with request/response/state
+paths (`godot/scripts/engine_bridge.gd`, files in
+`godot/engine_bridge/`, gitignored), and reads the JSON state back.
+Godot sends player actions only; the engine owns outcomes, applies
+queued tariffs at end of turn (1-turn lag), and runs a tit-for-tat
+classical stand-in for AI actors. Decision panel, tariff heat tint,
+and mock metrics panel are live against this bridge. This closes
+the spike half of `docs/questions.md` section 8.1; the production
+human-agent handoff schema (Person 3, `docs/components/agent.md`
+section 7.3) and any persistent-process transport remain open. The
+M1 two-country/one-sector engine (`src/tradewar/engine/two_country.py`)
+exists headless with its Nash benchmark. M2 update (2026-12-24): the
+live bridge now runs the selected-actor engine
+(`src/tradewar/engine/multi_country.py`); on end turn the registered
+classical roster decides for every actor except the human player, so
+retaliation is emergent from agents, not an engine rule. The mock
+engine and its coefficients in `configs/world/mock_world.json` remain
+as the spike fallback with their unit tests. Verified headless:
+Godot 4.6.3 builds the map and applies the M2 state.
+
+Label spike verdict (2026-12-23): world-space actor labels (`Label`
+under per-actor `Node2D`s at `regions.csv` label anchors, EU at the
+member-anchor average) counter-scaled by `1 / camera zoom` each
+frame, so text stays constant screen size at any zoom. Small-region
+level of detail: only the 8 actors get map labels; every other
+region is named in the hover/selection HUD line instead. Default
+font fallback is used in the spike; Cinzel packaging stays open in
+`docs/questions.md` section 8.5.
 
 ## 8. Asset and repository rules
 
@@ -154,7 +202,7 @@ Repository binary rules are canonical in `CONTRIBUTING.md`. For this layer:
 
 ## 9. Open decisions
 
-Presentation open decisions (Godot bridge protocol, boundary dataset,
+Presentation open decisions (Godot bridge protocol,
 label approach, SVG conversion/hit-testing spike, font packaging, actor
 mapping entries) are tracked only in `docs/questions.md` (Presentation
 and tooling), the single open-decision tracker. Do not keep a second

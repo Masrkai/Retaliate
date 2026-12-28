@@ -28,6 +28,7 @@ or dataset version. Every file used needs a provenance-log entry
 | ITC MacMap portal | Applied tariffs (alternative) | Free registration for basic queries; bulk, historical and API access increasingly behind MAT Pro subscription plans | Free tier; paid tiers vary by country | Portal/subscription terms; do not assume bulk data is freely redistributable |
 | CEPII MAcMap-HS6 | Harmonized applied tariffs (research) | Public replication files download directly; newer years on request for academic use | Free for the public files | CC BY-NC-SA on the public files: non-commercial and share-alike. Avoid in a public or commercial build |
 | GTAP | Full CGE calibration (optional, advanced) | Purchased Purdue account | Paid; GTAP 12 listed from USD 1,500 (single academic) to USD 10,000 (private sector), tiered by country income and user type | No redistribution of the database; sharing aggregations of 10 or more countries or commodities needs Purdue permission; academic/non-profit tiers require proof of status |
+| Natural Earth Admin-0 Countries | World map boundaries for the presentation layer (`docs/components/visuals.md`) | None, direct download | Free | Public domain; use, modification, and redistribution allowed, including commercially; attribution not required |
 
 ## Details
 
@@ -147,6 +148,32 @@ or dataset version. Every file used needs a provenance-log entry
   input-output table receive a free copy.
 - Verdict: skip for this project. The reduced-form elasticity model
   (`docs/components/game_mechanics.md`, World model) does not need GTAP.
+
+### Natural Earth - world map boundaries
+
+- Access: direct download, no account.
+  https://www.naturalearthdata.com/
+- License: public domain. All raster and vector versions may be used
+  in any manner, including modification and commercial use; no
+  permission is needed and crediting the authors is unnecessary.
+  https://www.naturalearthdata.com/about/terms-of-use/
+- Notes: the Admin-0 Countries file is the decided boundary source
+  for the Godot world map (`docs/components/visuals.md`, SVG
+  pipeline). Scale is a *starting point*: 1:50m, validated against
+  1:10m in that spike. Pin the exact version, download date, final
+  scale/simplification tolerance, and projection in the provenance
+  log at download. Boundaries follow Natural Earth's default de
+  facto treatment; record that choice there rather than mixing
+  point-of-view variants silently.
+- Committed exception and provenance: `godot/maps/countries-50m.json`
+  is the one derived dataset committed to the repo, because the Godot
+  presentation layer loads it at runtime (`res://maps/countries-50m.json`).
+  It is byte-identical to `data/natural-earth-spike/countries-50m.json`,
+  produced by `data/natural-earth-spike/export_json.py` from the 1:50m
+  Admin-0 shapefile. The raw shapefiles, ZIP downloads, PNG spike
+  renders, and spike JSON copies under `data/natural-earth-spike/` stay
+  local-only (gitignored); only their conversion scripts and SVGs are
+  committed, with the 50m runtime copy above as the sole exception.
 
 ## Recommended stack for a public build
 

@@ -36,6 +36,55 @@ Environment API: a JAX-native environment following PettingZoo parallel
 PettingZoo library itself is an interop reference only, not the core
 JAX dependency; the wrapper decision is tracked in `docs/questions.md`.
 
+M3 implementation (2026-12-25): the environment is a small custom
+pure-JAX parallel env in `src/tradewar/envs/jax_env.py` - no JaxMARL and
+no PettingZoo library dependency (conventions copied, libraries not
+imported). It mirrors the M2 engine (`multi_country.py`, kept as the
+oracle and the Godot path) in fixed-shape arrays with x64 enabled:
+state is tariffs [actors, actors, sectors] plus approval, political
+capital, and reserves per actor; actions are `action_budget` factored
+slots per actor (kind, partner, sector, tier); step applies the same
+batched constraint filter (mask, budget, capital, dedup), then the same
+outcome algebra, approval/reserves/capital updates, and the interim
+equal-weight reward (`reward_equal_weight`; final weights remain M4).
+Episodes end after the configured length in
+`configs/training/jax_env.json`; `vmap`/`jit` batching over parallel
+envs is provided by `batched_step`. Equivalence to M2 is tested in
+`tests/unit/test_jax_env.py`; throughput is measured by
+`tradewar.envs.benchmark` against the floor in `docs/parameters.md`
+section 4.2. Measured on the development machine (2026-12-25, JAX
+0.12.2, CPU, 256 envs x 8 actors, warm): about 200,000
+country-steps/sec, above the M3 floor.
+
+M4 implementation (2026-12-25): learned agents are a small
+hand-rolled pure-JAX MLP (no new neural-network or optimizer library;
+see Section 5) with parameter sharing across actors, an actor-identity
+one-hot and the personality vector in the per-actor features, and
+independent factored masked heads per action slot (kind, then partner,
+sector, and tier masked by the engine mask, hierarchical log-prob) plus
+a value head, in `src/tradewar/training/policy.py` (one forward pass
+feeds sampling, log-prob, entropy, and value). Training is behavior
+cloning from the classical roster through the M2 controller
+(`behavior_cloning.py`), then PPO self-play on the M3 env (`ppo.py`,
+components logged separately); episodes are the rollout, so no
+truncation bootstrap is needed. The learned core is registered behind
+the M2 dict contracts (`docs/components/agent.md` section 7) for
+headless evaluation via the controller; Godot wiring and ONNX export
+are not M4. Settings live in `configs/training/bc.json` and
+`configs/training/ppo.json`, within the ranges in
+`docs/parameters.md` section 2 (consolidated lean budget there, plus a
+dense finishing phase continued from checkpoint with
+`--init-checkpoint`, 6 epochs, minibatch 1024, entropy 0.003 to 0.0005,
+best checkpoint kept by periodic evaluation). Measured on the
+development machine: BC held-out slot match 0.825; PPO self-play
+episode reward improved from -0.263 to -0.020 sampled (-0.013 greedy)
+after the finishing phase; paired-seed focal evaluation beats utility
+(+0.214), hawk (+1.773), and the mixed roster (+0.221), is within 0.005
+of the passive cores (tit-for-tat, dove, opportunist), and the
+max-tariff degenerate baseline scores -0.526 under the frozen reward
+weights in `docs/parameters.md` section 1. Full numbers in
+`models/m4_report2.json` (gitignored).
+
 ## 2. Benchmark agents (validation only)
 
 For a two-country, one-sector version of the game, compute the optimal
@@ -47,6 +96,27 @@ spiral, (b) converge near the benchmark, and (c) respond correctly when
 you change elasticities or country size. This is a test oracle, not a
 player opponent; the architecture-fit discussion is in
 `docs/components/agent.md`.
+
+M1 implementation (2026-12-23): the benchmark lives in
+`src/tradewar/benchmark/nash.py` and reads the shared engine payoff in
+`src/tradewar/engine/two_country.py` - one payoff source, so engine
+and benchmark cannot drift apart. Method: dense-grid best responses
+with deterministic smallest-tariff tie-breaking; each side's
+unilateral optimum is its best response to a zero partner tariff, and
+the Nash equilibrium is the fixed point of simultaneous iterated best
+responses from free trade. Grid resolution, convergence tolerance,
+and iteration cap are solver settings in
+`configs/benchmark/two_country_nash.json`; the stylized calibration
+is in `configs/world/two_country_one_sector.json`. Validation
+predicates, checked in `tests/unit/test_nash_benchmark.py`: unilateral
+optima are positive and pay against a passive partner; mutual Nash
+tariffs leave both sides worse off than free trade (the Mechanics 5.8
+target); neither side gains by deviating at Nash; mutual ceiling
+tariffs are worse than Nash; the larger economy loses less as a share
+of GDP. Run with `PYTHONPATH=src uv run python -m
+tradewar.benchmark.nash`. The JAX library decision (Person 4 spike)
+and the pass tolerance for learned agents remain open; this grid
+method is the stdlib oracle for M1 only.
 
 ## 3. Evaluation
 
@@ -97,8 +167,8 @@ canonical in `CONTRIBUTING.md`. Training-relevant choices:
 
 | Purpose | Choice | Notes |
 |---|---|---|
-| Deep learning / RL compute | JAX | Mandatory. Small custom PPO loop in pure JAX is the default shape at this scale; JaxMARL may be adopted where its environments/APIs fit - decision tracked in `docs/questions.md` |
-| Multi-agent environment API | PettingZoo-style parallel API, JAX-native implementation | Parallel style because actions are simultaneous; see Section 1 |
+| Deep learning / RL compute | JAX | Mandatory. Small custom PPO loop in pure JAX (decided at M3, see Section 1 M3 implementation); JaxMARL not adopted |
+| Multi-agent environment API | PettingZoo-style parallel API, JAX-native implementation | Parallel style because actions are simultaneous; no PettingZoo library dependency (decided at M3) |
 | Numerics / data | JAX arrays; Polars for tabular data preparation | Mandatory per `CONTRIBUTING.md` |
 | Experiment tracking | Weights & Biases, MLflow, or TensorBoard | |
 | Config | Hydra or YAML plus schema validation | |

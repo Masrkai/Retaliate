@@ -243,7 +243,9 @@ performance targets in `docs/parameters.md`. Summary:
 | M7 | Real-data calibration and balance pass (`docs/data.md`) | Baseline roughly matches real tariff and trade patterns |
 
 A solo developer should treat M0 to M2 as a complete, shippable
-mini-project before adding learning.
+mini-project before adding learning. Status (2026-12-25): M0 slice, M1,
+M2, M3, and M4 are implemented; M2/M3/M4 detail and deferred items are
+recorded in `docs/tasks.md` (Milestone M2/M3/M4 status). Next milestone: M5.
 
 ## 7. Risks and mitigations
 
@@ -282,7 +284,9 @@ encoder; diplomatic signals; fog of war; currency and exchange-rate
 actions; financial sanctions; export controls; investment screening; full
 CGE calibration; non-trade geopolitics. Add one at a time, each behind its
 own milestone. Open questions about the parked items are tracked in
-`docs/questions.md` (Parked).
+`docs/questions.md` (Parked). Exception: currency and exchange-rate
+actions are promoted to a parallel blueprint in `docs/idea2.md`, which
+reuses this base engine with currency-specific deltas.
 
 ## 10. Sources consulted
 

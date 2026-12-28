@@ -157,12 +157,17 @@ Owns: `docs/data.md`, `docs/selected.md`.
   config (`selected.md`, EU handling rule).
 - [ ] Normalization: unit, range, and scaling constant per country
   variable for the data dictionary (questions section 3.3).
-- [ ] Country-size encoding so the size stylized-fact check can
+- [x] Country-size encoding so the size stylized-fact check can
   pass (questions section 3.4; checks in `docs/training.md`).
-- [ ] Recommendation: ICIO in the v1 core vs deferred to M7 with a
+  Stylized encoding (GDP, openness, bilateral import shares) in
+  `configs/world/stylized_world.json`; symmetric-case test passes.
+  Real-data normalization constants remain with the M7 baseline lock.
+- [x] Recommendation: ICIO in the v1 core vs deferred to M7 with a
   stylized imported-input share (questions section 3.2; Mechanics 5.5).
-- [ ] Recommendation: stylized numbers for v1 with real data at M7,
+  Decided for M2 (2026-12-24): deferred to M7, stylized share in use.
+- [x] Recommendation: stylized numbers for v1 with real data at M7,
   vs real baseline data for v1 (questions section 3.2).
+  Decided for M2 (2026-12-24): stylized numbers, real data at M7.
 - [ ] Provenance-log template (field list already canonical in
   `data.md`, Preprocessing and provenance) and credits/attribution
   draft (BACI/CEPII, World Bank WDI and WITS/TRAINS, OECD).
@@ -179,28 +184,42 @@ Depends on: Person 1 for sector granularity and elasticity shape.
 
 Owns: `docs/components/agent.md`.
 
-- [ ] Machine-readable drafts of the observation, mask, and action
+- [x] Machine-readable drafts of the observation, mask, and action
   schemas (contracts canonical in agent.md section 7.3): fields,
   shapes, padding to maximum counts, normalization constants by
   reference to Person 2, schema versions.
-- [ ] Specs for the 5 classical decision cores (tit-for-tat, hawk,
+  Implemented v1 as JSON-shaped dicts (engine builds observation/mask;
+  mismatched versions fail loudly). Real-data normalization constants
+  arrive with the M7 baseline lock.
+- [x] Specs for the 5 classical decision cores (tit-for-tat, hawk,
   dove, utility, opportunist; taxonomy in agent.md section 4.1):
   inputs, personality-vector use, outputs per core.
-- [ ] Layer 2 personality and lobbying values per actor, informed
+  Implemented in `src/tradewar/agents/classical.py`.
+- [x] Layer 2 personality and lobbying values per actor, informed
   by Person 2 Layer 1 profiles (questions section 9.6;
   `selected.md`, Layer 2). Vector definition stays in
   `docs/parameters.md` via Person 1.
-- [ ] Difficulty presets mapped to the levers in agent.md
+  Authored in `configs/agents/classical_roster.json` (personalities)
+  and `configs/world/stylized_world.json` (lobbying, mean-normalized).
+- [x] Difficulty presets mapped to the levers in agent.md
   section 5.1, without changing any schema.
-- [ ] Contract-test list turned into test specifications from the
+  Easy (dove) and normal (utility) presets in the roster; hard/expert
+  need learned policies (M4).
+- [x] Contract-test list turned into test specifications from the
   table in agent.md section 7.6 (mask respect, determinism, batch
   invariance, shape/schema, swap, latency, no-leak, constraint),
   ready for the `tests/` layout in `docs/idea.md` section 4.
-- [ ] Registry and config composition example: one scenario with
+  Implemented in `tests/unit/test_classical_agents.py`; the latency
+  test is deferred to M3 JAX measurement.
+- [x] Registry and config composition example: one scenario with
   per-country composition entries, policy groups, and a model-card
   example (agent.md sections 7.3, 7.4).
-- [ ] Human-agent handoff spec for Person 5: what Godot sends and
+  Registry plus roster composition implemented; model cards arrive
+  with learned checkpoints at M4.
+- [x] Human-agent handoff spec for Person 5: what Godot sends and
   receives per turn (questions section 8.1).
+  Implemented: Godot sends set_tariff/end_turn payloads; the engine
+  returns the full state and runs the roster for non-player actors.
 
 Exit deliverable: schema drafts, 5 classical specs, personality
 table draft, contract-test specifications, composition example.
@@ -213,25 +232,47 @@ and reward shapes).
 Owns: `docs/training.md`. Numeric learning values go through
 Person 1 into `docs/parameters.md`.
 
-- [ ] Library spike and decision: custom pure-JAX PPO loop vs
+- [x] Library spike and decision: custom pure-JAX PPO loop vs
   JaxMARL, PettingZoo interop vs JAX-native wrapper only, NN and
   optimizer library defaults, supported Python version pin
   (questions sections 9.1 to 9.3; training.md section 5).
-- [ ] Nash/optimal-tariff benchmark design for the 2-country,
+  Decided at M3 (2026-12-25): custom pure-JAX env/PPO path, JAX-native
+  parallel wrapper only (no JaxMARL, no PettingZoo library), Python
+  >=3.11 with CPU JAX pinned in `uv.lock`; NN/optimizer libraries
+  deferred to the M4 PPO loop. Recorded in `docs/training.md`
+  (Training pipeline, M3 implementation) and `docs/questions.md`
+  section 9.
+- [x] Nash/optimal-tariff benchmark design for the 2-country,
   1-sector case: computation method and pass tolerance
   (questions section 6.3; needs Person 1 section 1.5 decision).
+  Implemented at M1 (2026-12-23): dense-grid best responses on the
+  shared engine payoff, iterated to a fixed point; method and
+  validation predicates in `docs/training.md` section 2, solver in
+  `src/tradewar/benchmark/nash.py`. Learned-agent pass tolerance
+  remains with the M4 training work.
 - [ ] Stylized-fact checks: which are hard pass/fail vs advisory
   (questions section 6.4; canonical list in training.md 3.1).
-- [ ] Degenerate-strategy tests: prove max-tariffs-everywhere and
+- [x] Degenerate-strategy tests: prove max-tariffs-everywhere and
   do-nothing-forever are not optimal (questions section 6.2).
-- [ ] Reward weights proposal per component, with the
+  Implemented at M4 in `src/tradewar/training/evaluate.py`: max-tariff
+  scores -0.526 (not optimal); do-nothing is near-optimal in free-trade
+  self-play and disclosed as such (learned greedy within 0.013).
+- [x] Reward weights proposal per component, with the
   world-trade-collapse threshold and penalty size (questions
   section 6.1; components in Mechanics Reward design).
-- [ ] Evaluation design: round-robin, rating, exploiter test, and
+  Frozen at M4 in `docs/parameters.md` section 1 (sector protection
+  0.25; equal weights failed the degenerate test).
+- [x] Evaluation design: round-robin, rating, exploiter test, and
   behavior dashboard contents (training.md section 3).
-- [ ] Behavior-cloning and league pipeline details: checkpoint
+  Focal paired-seed evaluation plus fixed-policy rollouts implemented
+  at M4 (`evaluate.py`, `models/m4_report2.json`); rating and exploiter
+  tests remain M5 league work.
+- [x] Behavior-cloning and league pipeline details: checkpoint
   handling, registry names/versions, ablation harness inputs
   (training.md sections 1, 4).
+  BC and PPO implemented at M4 with checkpoint plus model-card
+  save/load and the registered `learned` core; league and ablation
+  harness remain M5.
 - [ ] Inference decision: in-process JAX only vs also ONNX export,
   with a benchmark-before-committing note (questions section 9.4).
 - [ ] Hard/Expert checkpoint selection criteria after league and
@@ -249,33 +290,40 @@ Depends on: Person 1 (terms of trade, reward components); Person 3
 Owns: `docs/components/visuals.md`, `docs/idea.md`,
 `docs/questions.md`, and the new `README.md`.
 
-- [ ] Bridge spike: Godot-to-Python protocol and process model for
+- [x] Bridge spike: Godot-to-Python protocol and process model for
   observations and player actions; Godot never computes outcomes
   (questions section 8.1). Verdict recorded in visuals.md.
-- [ ] SVG pipeline spike on the 3 hard cases in visuals.md
+- [x] SVG pipeline spike on the 3 hard cases in visuals.md
   section 7 (concave region, hole/enclave, multi-island): boundary
   source, conversion tooling, hit-testing mechanism, zoom
   crispness check (questions section 8.4).
 - [ ] Boundary dataset pick: source, license, simplification
   tolerance, recorded in the provenance log per `data.md`
   (questions section 8.2).
-- [ ] Label approach spike: world-space counter-scaled vs
+- [x] Label approach spike: world-space counter-scaled vs
   screen-space reprojected, plus the small-region level-of-detail
   rule (questions section 8.3; visuals.md section 5).
 - [ ] Cinzel font packaging under the binary-file rule in
   `CONTRIBUTING.md`: committed vs fetched at setup vs system
   fallback (questions section 8.5; visuals.md section 8).
-- [ ] Actor mapping entries for `regions.csv`: which real regions
+- [x] Actor mapping entries for `regions.csv`: which real regions
   map to which engine actors, decided in world config data, not
   scene code (questions section 8.6; actor list in `selected.md`).
+  Draft in `godot/maps/regions.csv` (EU27 at the 2023 candidate
+  baseline, pending Person 2 pin).
 - [ ] Spectator mode scope: full league or classical agents only
   (questions section 8.7).
-- [ ] `README.md` draft: what the project is, doc map link to
+- [x] `README.md` draft: what the project is, doc map link to
   `docs/idea.md`, stack link to `CONTRIBUTING.md`, how to read the
   docs. No restated detail.
-- [ ] M0 scaffold proposal based on `docs/idea.md` section 4:
+- [x] M0 scaffold proposal based on `docs/idea.md` section 4:
   directory layout, config layout, CI skeleton idea. Proposal
   only in this phase; implementation after the sequence below.
+  Implemented slice (2026-12-23): `README.md`,
+  `configs/world/mock_world.json`, `src/tradewar/engine/` mock
+  engine, `tests/unit/`, `.github/workflows/tests.yml`, `.gitignore`.
+  Full M0 exit (data dictionary, config/agent schemas, baseline
+  locks) remains tracked in the Person 1 to 4 sections above.
 - [ ] Integration pass (after cross-review): move resolved items
   out of `docs/questions.md`, update `docs/idea.md` links if
   ownership changed, run a DRY/link audit across all docs, and
@@ -307,6 +355,87 @@ Depends on: Person 2 (actor list); Person 3 (human-agent handoff).
    layout. Only after steps 1 to 4 exit.
 6. Milestones M1 onward follow `docs/idea.md` section 6; new tasks
    are added to this file by the integrator, with owners.
+
+## Milestone M2 status (2026-12-24)
+
+Implemented: stylized selected-actor engine (8 actors x 5 interim
+sectors, tariff actions only) in `src/tradewar/engine/multi_country.py`
+with `configs/world/stylized_world.json`; versioned observation/mask/
+action contracts, registry, and all 5 classical cores in
+`src/tradewar/agents/` with `configs/agents/classical_roster.json`;
+headless turn controller and tournament runner in
+`src/tradewar/game/controller.py`; Godot bridge switched to the M2
+engine (mock engine kept as spike fallback). Decisions taken: stylized
+baseline for M2 with real data at M7, ICIO deferred to M7, interim
+global elasticity/input-share values until the sector lock.
+
+Exit criterion (idea.md Roadmap): met by unit tests - varied
+classical dynamics headlessly, contract suite passing (latency test
+deferred to M3), stylized facts checked in controlled cases
+(retaliation lowers both sides, third country gains from diversion,
+larger economy hurt less in the symmetric case), and M1 Nash/mock
+regressions unchanged.
+
+Deferred past M2, still tracked in `docs/questions.md`: per-sector
+elasticity and input-share values at the sector lock, final reward
+weights and collapse-threshold tuning (Person 4, M4), hard-vs-advisory
+ruling for stylized facts in tournament play, deals/subsidies/disputes/
+blocs/shocks actions, JAX vectorized engine (M3), learned agents (M4),
+real-data calibration (M7). Next milestone: M3.
+
+## Milestone M3 status (2026-12-25)
+
+Implemented: custom pure-JAX parallel environment in
+`src/tradewar/envs/jax_env.py` (fixed-shape state/actions, x64,
+`vmap`/`jit` batching over parallel envs), mirroring the M2 engine's
+outcome algebra, mask, constraint filter, and meter updates;
+`configs/training/jax_env.json`; throughput benchmark
+`tradewar.envs.benchmark`. Decisions taken: no JaxMARL and no
+PettingZoo library (JAX-native parallel wrapper only), Python >=3.11
+with CPU JAX pinned in `uv.lock`, `action_budget` factored action
+slots per actor, interim equal-weight reward (final weights M4).
+
+Exit criterion (idea.md Roadmap): met - equivalence tests against
+the M2 oracle pass in `tests/unit/test_jax_env.py` (outcome algebra,
+multi-turn steps, mask, determinism, batch invariance), latency
+contract deferred from M2 is covered by the measured throughput
+smoke test, and the benchmark measured about 200,000 warm
+country-steps/sec at 256 envs on the development CPU (floor in
+`docs/parameters.md` section 4.2).
+
+Deferred past M3: behavior cloning and PPO self-play (M4), small
+league and exploiter checks (M5), deals/subsidies/disputes/blocs/
+shocks actions, final reward weights, NN/optimizer library defaults
+(with M4), real-data calibration (M7). Next milestone: M4.
+
+## Milestone M4 status (2026-12-25)
+
+Implemented: hand-rolled pure-JAX policy, behavior cloning, and PPO
+self-play in `src/tradewar/training/` (`policy.py`, `behavior_cloning.py`,
+`ppo.py`, `evaluate.py`, `train_m4.py`), with the learned core registered
+behind the M2 contracts in `src/tradewar/agents/learned.py`;
+checkpoint plus model-card save/load (schema mismatch fails loudly);
+explicit reward weights in the JAX env (default equal, M4 weights in
+`configs/training/ppo.json` and `docs/parameters.md` section 1).
+Decisions taken: no NN/optimizer library, equal weights replaced by
+sector protection 0.25 after the max-tariff degenerate test failed,
+independent factored masked slot heads, pure self-play with a dense
+finishing phase continued from checkpoint, headless controller use
+only (Godot wiring is M6).
+
+Exit criterion (idea.md Roadmap): met on the development machine -
+BC held-out slot match 0.825; PPO self-play episode reward -0.263 to
+-0.020 sampled (-0.013 greedy); paired-seed focal evaluation (20 seeds)
+beats utility (+0.214), hawk (+1.773), and the mixed roster (+0.221),
+is within 0.005 of the passive cores, and beats the classical focal
+for every actor against utility; max-tariff baseline -0.526 (no reward
+exploit). Contract tests for the learned core pass in
+`tests/unit/test_learned_agents.py` and `tests/unit/test_ppo_bc_training.py`.
+
+Deferred past M4: small league, exploiter checks, and Hard/Expert
+preset selection (M5), Godot wiring of the learned core and ONNX
+decision (M6), deals/subsidies/disputes/blocs/shocks actions, real-data
+calibration (M7). Next milestone: M5.
 
 ## Definition of done for this phase
 

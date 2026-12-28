@@ -74,6 +74,21 @@ in `docs/parameters.md` (Personality parameters).
 
 These double as training opponents and evaluation baselines.
 
+M2 implementation (2026-12-24): all five cores are implemented as
+batch-first registered functions in `src/tradewar/agents/classical.py`
+(tit-for-tat mirrors incoming tariffs scaled by
+`retaliation_proportion`; dove cuts and retaliates low only above a
+heavy provocation threshold; opportunist acts only on a third-party war
+in a sector it exports). Contracts (section 7.3) are implemented as
+JSON-shaped dicts in `src/tradewar/agents/schemas.py` with the engine
+as the only mask producer; personalities per actor are authored in
+`configs/agents/classical_roster.json`. Difficulty presets defined so
+far: easy (dove) and normal (utility); hard/expert need learned
+policies and arrive at M4. Contract tests from section 7.6 are in
+`tests/unit/test_classical_agents.py` (latency test deferred to the M3
+JAX measurement). Deals are deferred past M2, so dove/utility
+deal-seeking currently expresses as tariff cuts.
+
 ### 4.2 Learned (trained, non-LLM)
 
 The recommended path is canonical in `docs/training.md`; numeric ranges
