@@ -19,7 +19,8 @@ not measured facts. Measure early and revise.
 | Implementation lag | 1 turn, uniform all sectors *(decision)* | Tariff changes chosen this turn apply next turn; per-sector lag deferred |
 | Tariff pass-through to prices | 0.8 global *(starting point)* | One global fraction for v1 (Mechanics 5.2); sweep 0.5 to 1.0 (section 5 below) |
 | Trade elasticity | 3.0 interim global *(starting point)* | Literature values per sector replace it at the sector-list lock; sweep roughly 2 to 8 (section 5) |
-| Imported-input share | 0.3 global *(starting point)* | Stylized until ICIO-vs-deferred is decided at kickoff, then per-sector from `D[i,k,j,s]` or stylized shares; sweep 0.1 to 0.5 |
+| Imported-input share | 0.3 global *(starting point)* | Stylized for M2 (ICIO deferred to M7 calibration, 2026-12-24), then per-sector from `D[i,k,j,s]` or stylized shares; sweep 0.1 to 0.5 |
+| Domestic output base | 0.3 of GDP, split by output_share *(M2 stylized calibration)* | Keeps the imported-input base (share times domestic output, Mechanics 5.5) below total imports for low-openness actors; comparable to the output/GDP ratio in the M1 two-country calibration. World-config calibration, not a measured fact |
 | Domestic diversion share | 0.4 of displaced demand *(starting point)* | Remainder allocated by baseline shares incl. rest of world (Mechanics 5.4); sweep 0.2 to 0.6 |
 | Welfare weights (consumer/producer/revenue) | 1 / 1 / 1 *(decision)* | Accounting identity, not tuned weights; approval never enters welfare (Mechanics 5.8) |
 | Approval scale, start, baseline | 0 to 100 scale; start 50; baseline 50 *(starting points)* | One political meter (Mechanics 5.8) |
@@ -34,7 +35,7 @@ not measured facts. Measure early and revise.
 | Deal duration | 8 turns *(starting point)* | One tier-step cut toward preferential floor, never through it (Mechanics 5.9) |
 | Deal credibility start, kept, broken, drift | Start 0.5; kept deal +0.05; broken deal -0.15; drift closes 0.05 of gap to 0.5 per turn *(starting points)* | Engine supplies signals; acceptance is the partner agent's decision (Mechanics 5.9) |
 | Dispute relations pressure | +1.0 unit on filing; half-life 1 turn (retains 0.5 per turn) *(starting points)* | Signal in target observation only; no automatic tariff change (Mechanics 5.10) |
-| Reward weights (per component) | Equal on normalized components *(starting hypothesis)* | Final weights set with Person 4; components and normalization in Mechanics Reward design |
+| Reward weights (per component) | welfare 1.0, approval 1.0, sector protection 0.25, world-trade collapse 1.0, reputation 1.0 *(M4 decision, 2026-12-25)* | Equal weights failed the M4 degenerate test: a greedy max-tariff policy earned positive mean reward by farming sector protection, which double-counts the employment signal already in welfare (producer term) and approval. Sector protection is downweighted to 0.25; targeted unilateral tariffs still pay. Components and normalization in Mechanics Reward design |
 | World-trade-collapse penalty | Fires below 0.5 of baseline world trade volume; penalty 1.0 normalized reward units, shared by all actors *(starting points)* | Reward only, never subtracted from welfare (Mechanics Reward design) |
 | Shock frequency | One per 8 to 12 turns, one at a time, uniform draw from the 4-shock list, minimum 4 turns between shocks *(starting points)* | Shock list and forms: `docs/components/game_mechanics.md` (Shocks, 5.11) |
 | Shock: commodity price spike | +0.10 commodity price index, 2 turns *(starting point)* | Stylized; sweep with section 5 |
@@ -61,6 +62,7 @@ Detail: `docs/training.md`. Architecture fit: `docs/components/agent.md`.
 | Network width | 128 to 256 |
 | League size | 8 to 16 policies |
 | Evaluation seeds | 20 to 50 per reported result |
+| M4 chosen settings *(consolidated 2026-12-25)* | 2-layer tanh MLP, width 128, hand-rolled pure-JAX Adam (no NN/optimizer library). BC: 100 episodes, 800 steps, batch 512, lr 0.001. PPO: 64 envs, 80 iterations, 4 epochs, minibatch 1024, lr 0.0003, gamma 0.99, GAE lambda 0.95, clip 0.2, entropy 0.01 decaying to 0.002, value coef 0.5, grad clip 0.5 (`configs/training/bc.json`, `configs/training/ppo.json`) | Within the ranges above. Lean budget frozen after exploration: dense small minibatches beat long schedules, and BC loss was flat well before 2000 steps. Finishing phase continued from checkpoint: 80 iterations, 6 epochs, minibatch 1024, entropy 0.003 decaying to 0.0005, best checkpoint kept by periodic evaluation (CLI overrides in `tradewar.training.train_m4`). Reward weights per section 1 (sector protection 0.25) |
 
 ## 3. Personality parameters (per country, 0 to 1)
 
@@ -88,7 +90,7 @@ All figures here are proposals; measure early and revise.
 
 | Metric | Target |
 |---|---|
-| Environment throughput | Hundreds of thousands of country-steps per second per machine when vectorized |
+| Environment throughput | At least 100,000 country-steps per second warm (after JIT compile), 256 parallel envs x 8 actors, laptop CPU (M3 floor; design target remains hundreds of thousands) |
 | Episode length | See Simulation parameters above |
 | Self-play training run | Minutes to a few hours on a laptop or workstation CPU |
 | Reproducibility | Same seed and config gives identical trajectories |

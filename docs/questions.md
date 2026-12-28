@@ -104,12 +104,19 @@ Already answered elsewhere - do not re-ask here:
 
 ## 6. Reward, balance and validation (see `docs/components/game_mechanics.md` Reward design; `docs/training.md` Evaluation; `docs/idea.md` Risks)
 
-1. Reward weights per component (definitions in
-   `docs/components/game_mechanics.md`, Reward design) and the shared
-   world-trade-collapse penalty: what trade-volume threshold triggers it,
-   and how large is it?
-2. Degenerate strategies: what balance-tournament tests prove that
-   maximum-tariffs-on-everything and do-nothing-forever are not optimal?
+1. Resolved at M4 (2026-12-25): reward weights welfare 1.0, approval 1.0,
+   sector protection 0.25, world-trade collapse 1.0, reputation 1.0
+   (values canonical in `docs/parameters.md` section 1; components in
+   `docs/components/game_mechanics.md`, Reward design). Equal weights
+   failed the degenerate test below, so sector protection was
+   downweighted for double-counting the employment signal.
+2. Resolved at M4 (2026-12-25): degenerate baselines implemented in
+   `src/tradewar/training/evaluate.py` (max-tariff greedy and
+   do-nothing rollouts plus head-to-head focal evaluation). Under the
+   frozen weights, max-tariffs-everywhere scores -0.526 episode reward
+   per actor (not optimal), and do-nothing remains near-optimal in
+   free-trade self-play, which the learned policy matches within 0.013
+   greedy while beating active classical cores.
 3. Benchmark: how are Nash/optimal tariffs computed in the two-country,
    one-sector case (`docs/training.md`, Benchmark agents), and within what
    tolerance must engine and learned agents match?
@@ -141,8 +148,13 @@ Do not design these now; revisit only behind a new milestone.
 1. Godot-to-Python bridge: protocol and process model for observations
    and player actions (engine/Godot separation in `docs/idea.md`,
    System architecture). Godot never computes trade outcomes.
-2. Boundary dataset for the world map: source, license, simplification
-   tolerance, and baseline (provenance per `docs/data.md`).
+2. Boundary dataset for the world map: resolved - Natural
+   Earth Admin-0 Countries, public domain (canonical record in
+   `docs/data.md`, Natural Earth; pipeline in
+   `docs/components/visuals.md`, SVG pipeline). Remaining as
+   spike validation only: final scale/simplification tolerance
+   (1:50m *starting point*) and the pinned version/download
+   date for the provenance log.
 3. Label approach: world-space counter-scaled vs screen-space
    reprojected (options in `docs/components/visuals.md`, Labels and
    camera), plus the small-region level-of-detail rule.
@@ -158,12 +170,15 @@ Do not design these now; revisit only behind a new milestone.
 
 ## 9. Library choices under the mandatory stack (see `CONTRIBUTING.md`; `docs/training.md` Training libraries and tooling)
 
-1. JAX MARL path: JaxMARL where its environments/APIs fit, or a small
-   custom PPO loop in pure JAX as the default?
-2. PettingZoo library interop vs JAX-native parallel wrapper only
-   (conventions in `docs/training.md`, Training pipeline)?
-3. JAX neural-network/optimizer library defaults and Python version pin
-   at project start?
+1. Resolved at M3 (2026-12-25): small custom pure-JAX environment and
+   (at M4) custom PPO loop; JaxMARL not adopted (`docs/training.md`,
+   Training pipeline, M3 implementation).
+2. Resolved at M3: JAX-native parallel wrapper only; PettingZoo is a
+   conventions reference, not a dependency.
+3. Resolved at M3: Python >=3.11 (JAX requirement; developed on 3.13),
+   CPU JAX pinned via `uv.lock`. Resolved at M4: no neural-network or
+   optimizer library - the policy MLP and Adam are hand-rolled pure JAX
+   in `src/tradewar/training/policy.py`.
 4. Default inference: in-process JAX only, or also ship an ONNX export
    (options in `docs/components/agent.md`, Inference-time optimization)?
 5. Which learned checkpoint ships as the Hard/Expert difficulty preset
