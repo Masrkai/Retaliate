@@ -1,0 +1,13 @@
+{
+  "comment": "M4 behavior-cloning settings, consolidated 2026-12-25 (docs/parameters.md section 2; docs/training.md M4 implementation). Expert data comes from the classical roster through the M2 controller. Exploration showed BC loss flat well before 2000 steps, so the budget is 800 steps.",
+  "hidden_width": 128,
+  "episodes": 100,
+  "turns": 20,
+  "seed": 20261226,
+  "learning_rate": 0.001,
+  "batch_size": 512,
+  "steps": 800,
+  "discount": 0.99,
+  "value_coef": 0.1,
+  "checkpoint": "models/m4_bc.npz"
+}
