@@ -1,0 +1,93 @@
+{
+  "comment": "M2 stylized selected-actor world (8 actors x 5 interim sectors). Synthetic calibration, not measured data: real BACI/TRAINS/ICIO calibration is M7 in docs/idea.md Roadmap. Baseline flows are derived in tradewar.engine.multi_country.baseline_flows as F[i,j,s] = GDP[i] * openness[i] * import_share[i,j] * export_mix[j,s]; ROW uses row_export_mix. Global pass-through/elasticity/input-share/diversion, tariff ceiling, tiers, political capital, approval and collapse values mirror the starting points in docs/parameters.md (interim global values until the sector lock). Shapes: docs/components/game_mechanics.md 5.2-5.8; actors: docs/selected.md.",
+  "schema_version": 1,
+  "seed": 20261224,
+  "pass_through": 0.8,
+  "trade_elasticity": 3.0,
+  "imported_input_share": 0.3,
+  "domestic_diversion_share": 0.4,
+  "domestic_output_share_of_gdp": 0.3,
+  "tariff_ceiling": 1.0,
+  "tier_steps": {"low": 0.05, "medium": 0.15, "high": 0.25},
+  "action_budget": 4,
+  "political_capital": {
+    "cap": 100.0,
+    "start": 100.0,
+    "regen_per_turn": 20.0,
+    "costs": {"low": 5.0, "medium": 10.0, "high": 15.0}
+  },
+  "approval": {
+    "start": 50.0,
+    "baseline": 50.0,
+    "drift_back": 0.1,
+    "price_weight": 0.6,
+    "employment_weight": 0.4
+  },
+  "reward": {"collapse_threshold": 0.5, "collapse_penalty": 1.0},
+  "sectors": [
+    {"id": "agri_food", "name": "Agri-food"},
+    {"id": "energy", "name": "Energy"},
+    {"id": "steel_metals", "name": "Steel and metals"},
+    {"id": "electronics", "name": "Electronics"},
+    {"id": "services", "name": "Services"}
+  ],
+  "row_export_mix": {"agri_food": 0.1, "energy": 0.15, "steel_metals": 0.1, "electronics": 0.2, "services": 0.45},
+  "countries": [
+    {
+      "id": "USA", "name": "United States", "gdp": 27000.0, "openness": 0.14,
+      "output_share": {"agri_food": 0.02, "energy": 0.07, "steel_metals": 0.04, "electronics": 0.12, "services": 0.75},
+      "export_mix": {"agri_food": 0.05, "energy": 0.12, "steel_metals": 0.05, "electronics": 0.28, "services": 0.5},
+      "lobbying": {"agri_food": 1.2, "energy": 1.1, "steel_metals": 1.4, "electronics": 1.1, "services": 0.2},
+      "import_shares": {"CHN": 0.28, "EU": 0.18, "MEX": 0.13, "CAN": 0.07, "JPN": 0.06, "IND": 0.05, "BRA": 0.03, "ROW": 0.2}
+    },
+    {
+      "id": "CHN", "name": "China", "gdp": 17800.0, "openness": 0.17,
+      "output_share": {"agri_food": 0.07, "energy": 0.08, "steel_metals": 0.12, "electronics": 0.28, "services": 0.45},
+      "export_mix": {"agri_food": 0.03, "energy": 0.05, "steel_metals": 0.15, "electronics": 0.42, "services": 0.35},
+      "lobbying": {"agri_food": 0.8, "energy": 1.1, "steel_metals": 1.5, "electronics": 1.3, "services": 0.3},
+      "import_shares": {"USA": 0.18, "EU": 0.14, "JPN": 0.1, "IND": 0.04, "MEX": 0.02, "CAN": 0.02, "BRA": 0.04, "ROW": 0.46}
+    },
+    {
+      "id": "EU", "name": "European Union", "gdp": 18200.0, "openness": 0.24,
+      "output_share": {"agri_food": 0.02, "energy": 0.06, "steel_metals": 0.08, "electronics": 0.14, "services": 0.7},
+      "export_mix": {"agri_food": 0.06, "energy": 0.08, "steel_metals": 0.12, "electronics": 0.24, "services": 0.5},
+      "lobbying": {"agri_food": 1.6, "energy": 1.0, "steel_metals": 1.2, "electronics": 0.8, "services": 0.4},
+      "import_shares": {"CHN": 0.2, "USA": 0.15, "JPN": 0.05, "IND": 0.04, "MEX": 0.03, "CAN": 0.02, "BRA": 0.02, "ROW": 0.49}
+    },
+    {
+      "id": "JPN", "name": "Japan", "gdp": 4200.0, "openness": 0.17,
+      "output_share": {"agri_food": 0.02, "energy": 0.06, "steel_metals": 0.1, "electronics": 0.27, "services": 0.55},
+      "export_mix": {"agri_food": 0.02, "energy": 0.05, "steel_metals": 0.1, "electronics": 0.38, "services": 0.45},
+      "lobbying": {"agri_food": 0.9, "energy": 0.9, "steel_metals": 1.2, "electronics": 1.5, "services": 0.5},
+      "import_shares": {"CHN": 0.24, "USA": 0.14, "EU": 0.12, "IND": 0.05, "MEX": 0.03, "CAN": 0.03, "BRA": 0.02, "ROW": 0.37}
+    },
+    {
+      "id": "IND", "name": "India", "gdp": 3550.0, "openness": 0.24,
+      "output_share": {"agri_food": 0.15, "energy": 0.07, "steel_metals": 0.08, "electronics": 0.1, "services": 0.6},
+      "export_mix": {"agri_food": 0.1, "energy": 0.1, "steel_metals": 0.08, "electronics": 0.22, "services": 0.5},
+      "lobbying": {"agri_food": 1.6, "energy": 1.2, "steel_metals": 1.0, "electronics": 0.7, "services": 0.5},
+      "import_shares": {"CHN": 0.18, "EU": 0.16, "USA": 0.1, "JPN": 0.06, "MEX": 0.02, "CAN": 0.01, "BRA": 0.02, "ROW": 0.45}
+    },
+    {
+      "id": "MEX", "name": "Mexico", "gdp": 1850.0, "openness": 0.42,
+      "output_share": {"agri_food": 0.04, "energy": 0.09, "steel_metals": 0.12, "electronics": 0.25, "services": 0.5},
+      "export_mix": {"agri_food": 0.05, "energy": 0.12, "steel_metals": 0.15, "electronics": 0.38, "services": 0.3},
+      "lobbying": {"agri_food": 0.8, "energy": 1.3, "steel_metals": 1.2, "electronics": 1.2, "services": 0.5},
+      "import_shares": {"USA": 0.48, "CHN": 0.12, "EU": 0.08, "CAN": 0.05, "JPN": 0.04, "IND": 0.02, "BRA": 0.01, "ROW": 0.2}
+    },
+    {
+      "id": "CAN", "name": "Canada", "gdp": 2140.0, "openness": 0.34,
+      "output_share": {"agri_food": 0.03, "energy": 0.14, "steel_metals": 0.1, "electronics": 0.13, "services": 0.6},
+      "export_mix": {"agri_food": 0.07, "energy": 0.25, "steel_metals": 0.12, "electronics": 0.16, "services": 0.4},
+      "lobbying": {"agri_food": 1.2, "energy": 1.6, "steel_metals": 1.1, "electronics": 0.6, "services": 0.5},
+      "import_shares": {"USA": 0.52, "CHN": 0.1, "EU": 0.08, "MEX": 0.06, "JPN": 0.04, "IND": 0.02, "BRA": 0.01, "ROW": 0.17}
+    },
+    {
+      "id": "BRA", "name": "Brazil", "gdp": 2170.0, "openness": 0.17,
+      "output_share": {"agri_food": 0.08, "energy": 0.12, "steel_metals": 0.07, "electronics": 0.08, "services": 0.65},
+      "export_mix": {"agri_food": 0.2, "energy": 0.25, "steel_metals": 0.08, "electronics": 0.07, "services": 0.4},
+      "lobbying": {"agri_food": 1.6, "energy": 1.4, "steel_metals": 1.0, "electronics": 0.5, "services": 0.5},
+      "import_shares": {"CHN": 0.28, "EU": 0.2, "USA": 0.18, "JPN": 0.04, "IND": 0.03, "MEX": 0.03, "CAN": 0.02, "ROW": 0.22}
+    }
+  ]
+}
