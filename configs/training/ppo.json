@@ -1,0 +1,20 @@
+{
+  "comment": "M4 PPO self-play settings, consolidated 2026-12-25 (docs/parameters.md sections 1-2; docs/training.md M4 implementation). Rollout length equals the episode length in configs/training/jax_env.json, so episodes are terminals with no truncation bootstrap. Dense small minibatches replace the slow 180-iteration schedule abandoned in exploration; reward weights below are the frozen M4 set.",
+  "hidden_width": 128,
+  "seed": 20261227,
+  "learning_rate": 0.0003,
+  "discount": 0.99,
+  "gae_lambda": 0.95,
+  "clip_range": 0.2,
+  "entropy_coef": 0.01,
+  "entropy_coef_final": 0.002,
+  "value_coef": 0.5,
+  "ppo_epochs": 4,
+  "minibatch_size": 1024,
+  "max_grad_norm": 0.5,
+  "num_envs": 64,
+  "rollout_length": 20,
+  "iterations": 80,
+  "reward_weights": {"welfare": 1.0, "approval": 1.0, "sector_protection": 0.25, "world_trade_collapse": 1.0, "reputation": 1.0},
+  "checkpoint": "models/m4_ppo.npz"
+}
