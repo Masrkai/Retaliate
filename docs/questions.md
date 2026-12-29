@@ -182,7 +182,12 @@ Do not design these now; revisit only behind a new milestone.
    in v1 (the spike already runs this way). Cinzel packaging
    (committed vs fetched at setup) is deferred until presentation
    polish; do not commit a binary font under the rule in
-   `CONTRIBUTING.md` without revisiting this item.
+   `CONTRIBUTING.md` without revisiting this item. Updated
+   2026-12-29 (Phase 13 font legibility): the v1 UI font is a
+   runtime `SystemFont` chain set in `_make_theme()` - semibold
+   sans for body text, Cinzel-first serif chain for the title -
+   resolved by the OS font stack. No binary font is committed;
+   committing or fetching one still requires revisiting this item.
 6. Actor mapping entries: which real-world regions map to which engine
    actors (actor list in `docs/selected.md`), decided in world config,
    not in visuals code.

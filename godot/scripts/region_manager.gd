@@ -47,6 +47,7 @@ var _press_screen := Vector2.ZERO
 var _pressing := false
 var _settings: Node = null
 var _theme: Theme = null
+var _heading_font: Font = null  # set in _make_theme(); title label only
 var _ui_panels: Array = []  # PanelContainers that block map hover picking
 var _tooltip: Label = null
 var _help_panel: PanelContainer = null
@@ -501,6 +502,9 @@ func _build_actor_labels(world: Node2D, sums: Dictionary) -> void:
 		node.position = (entry[0] as Vector2) / float(maxi(1, int(entry[1])))
 		world.add_child(node)
 		_actor_labels[actor] = node
+		# World labels deliberately exclude the UI theme (Phase 13):
+		# they are counter-scaled in world space and keep their own
+		# 15px white-with-outline treatment below.
 		var label := Label.new()
 		label.text = ACTOR_NAMES.get(actor, actor)
 		label.position = Vector2(-110, -12)
@@ -525,10 +529,23 @@ func _make_theme() -> Theme:
 	# Density tokens (single place): font 13, quiet gold borders at
 	# about half alpha, slim button padding. End Turn keeps the only
 	# strong gold accent (its own override in _build_ui).
+	# Fonts (Phase 13): no font file is committed (binary-asset rule in
+	# CONTRIBUTING.md; packaging decision in docs/questions.md section
+	# 8.5 item 5), so both faces are runtime SystemFont chains resolved
+	# by the OS. Body text is a semibold sans - weight, not size, is
+	# what made 13px legible without growing the Phase 10/11 panels.
+	# The heading chain is Cinzel-first per visuals.md sections 2/5 and
+	# falls back to a system serif; it is used only for the title.
+	var body_font := SystemFont.new()
+	body_font.font_names = PackedStringArray(["Inter", "Noto Sans", "Liberation Sans", "DejaVu Sans", "sans-serif"])
+	body_font.font_weight = 600
+	_heading_font = SystemFont.new()
+	(_heading_font as SystemFont).font_names = PackedStringArray(["Cinzel", "Playfair Display", "Georgia", "Liberation Serif", "DejaVu Serif", "serif"])
+	(_heading_font as SystemFont).font_weight = 700
 	var theme := Theme.new()
 	var gold_quiet := Color(0.72, 0.58, 0.28, 0.5)
 	var panel_bg := StyleBoxFlat.new()
-	panel_bg.bg_color = Color(0.09, 0.07, 0.05, 0.94)
+	panel_bg.bg_color = Color(0.09, 0.07, 0.05, 0.97)
 	panel_bg.border_color = gold_quiet
 	panel_bg.set_border_width_all(1)
 	panel_bg.set_corner_radius_all(6)
@@ -546,14 +563,19 @@ func _make_theme() -> Theme:
 		btn.content_margin_bottom = 2
 		theme.set_stylebox(state, "Button", btn)
 		theme.set_stylebox(state, "OptionButton", btn)
-	theme.set_color("font_color", "Label", Color(0.92, 0.90, 0.85))
-	theme.set_color("font_color", "Button", Color(0.95, 0.92, 0.85))
-	theme.set_color("font_color", "OptionButton", Color(0.95, 0.92, 0.85))
-	theme.set_color("font_color", "CheckBox", Color(0.92, 0.90, 0.85))
-	theme.set_font_size("font_size", "Label", 13)
-	theme.set_font_size("font_size", "Button", 13)
-	theme.set_font_size("font_size", "OptionButton", 13)
-	theme.set_font_size("font_size", "CheckBox", 13)
+	var ink := Color(0.97, 0.96, 0.93)
+	var ink_disabled := Color(0.60, 0.58, 0.53)
+	for type in ["Label", "Button", "OptionButton", "CheckBox"]:
+		theme.set_font("font", type, body_font)
+		theme.set_font_size("font_size", type, 13)
+		theme.set_color("font_color", type, ink)
+		theme.set_color("font_disabled_color", type, ink_disabled)
+	theme.set_font("font", "TabBar", body_font)
+	theme.set_font_size("font_size", "TabBar", 13)
+	theme.set_color("font_selected_color", "TabBar", Color.WHITE)
+	theme.set_color("font_unselected_color", "TabBar", Color(0.80, 0.78, 0.72))
+	theme.set_color("font_hovered_color", "TabBar", Color.WHITE)
+	theme.set_color("font_disabled_color", "TabBar", Color(0.55, 0.53, 0.48))
 	return theme
 
 
@@ -613,7 +635,7 @@ func _build_ui(layer: CanvasLayer) -> void:
 	top_panel.offset_right = 0
 	top_panel.offset_bottom = 34
 	var top_style := StyleBoxFlat.new()
-	top_style.bg_color = Color(0.09, 0.07, 0.05, 0.94)
+	top_style.bg_color = Color(0.09, 0.07, 0.05, 0.97)
 	top_panel.add_theme_stylebox_override("panel", top_style)
 	var top_margin := top_panel.get_child(0) as MarginContainer
 	top_margin.add_theme_constant_override("margin_top", 3)
@@ -622,6 +644,9 @@ func _build_ui(layer: CanvasLayer) -> void:
 	top_hbox.add_theme_constant_override("separation", 8)
 	(top_panel.get_child(0).get_child(0) as Container).add_child(top_hbox)
 	var title := _mk_label("RETAILIATE")
+	if _heading_font != null:
+		title.add_theme_font_override("font", _heading_font)
+		title.add_theme_font_size_override("font_size", 15)
 	top_hbox.add_child(title)
 	# Rarely-changed controls live on the slim top bar instead of
 	# taking permanent rows in the decision panel.

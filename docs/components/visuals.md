@@ -133,6 +133,9 @@ top bar carries difficulty, spectator, reset, and the one-line
 status (full text in its tooltip), the decision panel holds only
 the every-turn loop, and metrics sit in a Metrics / Heat / Wire
 tab column that starts hidden below about 1150px viewport width.
+UI text is a semibold system sans at 13px from the shared theme,
+with a Cinzel-first serif chain for the title; no font file is
+committed (`docs/questions.md` Presentation and tooling, item 5).
 
 ## 6. Proposed Godot layout
 
