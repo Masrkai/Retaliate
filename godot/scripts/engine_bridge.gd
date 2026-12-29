@@ -39,6 +39,10 @@ func request(payload: Dictionary) -> Dictionary:
 	file.store_string(JSON.stringify(payload))
 	file.close()
 
+	# Clear any stale response so a crashed engine cannot return an old result.
+	if FileAccess.file_exists(RESPONSE_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(RESPONSE_PATH))
+
 	var output: Array = []
 	var code := OS.execute("python3", [
 		ProjectSettings.globalize_path(ENGINE_SCRIPT),
@@ -47,6 +51,14 @@ func request(payload: Dictionary) -> Dictionary:
 		ProjectSettings.globalize_path(STATE_PATH),
 	], output, true)
 	if code != 0:
+		# Handled engine rejections exit 1 with the real message only in the
+		# response file (see file_protocol.py); surface it instead of a blank fatal.
+		var err_resp: Variant = null
+		if FileAccess.file_exists(RESPONSE_PATH):
+			err_resp = JSON.parse_string(FileAccess.get_file_as_string(RESPONSE_PATH))
+		if err_resp is Dictionary:
+			if String(err_resp.get("type", "")) == "error":
+				return err_resp
 		push_error("EngineBridge: engine exited %d: %s" % [code, "".join(output)])
 		return {}
 

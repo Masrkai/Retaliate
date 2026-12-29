@@ -1,6 +1,7 @@
 """Unit tests for the M2 selected-actor engine (stdlib unittest)."""
 import copy
 import json
+import random
 import sys
 import tempfile
 import unittest
@@ -100,6 +101,150 @@ class TestMultiCountryEngine(unittest.TestCase):
             )
         multi_country.end_turn(state, {}, CFG)
         self.assertEqual(state["political_capital"]["USA"], 100.0 - 45.0 - 5.0 + 20.0)
+
+    def test_requeue_same_cell_replaces_not_stacks_cost(self):
+        state = multi_country.initial_state(CFG)
+
+        def set_eu(level):
+            multi_country.apply_set_tariff(
+                state,
+                {"actor": "EU", "partner": "CHN", "sector": "electronics", "level": level},
+                CFG,
+            )
+            return state["pending_costs"].get("EU", 0.0)
+
+        self.assertEqual(set_eu(0.40), 15.0)
+        self.assertEqual(set_eu(0.40), 15.0)
+        self.assertEqual(set_eu(0.10), 10.0)
+        self.assertEqual(set_eu(0.40), 15.0)
+        self.assertEqual(set_eu(0.0), 0.0)
+        self.assertEqual(state["pending"]["EU"]["CHN"]["electronics"], 0.0)
+
+    def test_turn4_revision_frees_capital_for_new_cell(self):
+        # Regression for the Godot turn-4 failure: revising EU->CHN
+        # electronics stacked pending costs to 45, so the later EU->IND
+        # tariff was rejected and shown as a blank "engine exited 1".
+        state = multi_country.initial_state(CFG)
+        state["political_capital"]["EU"] = 45.0
+        for level in (0.40, 0.10, 0.40):
+            multi_country.apply_set_tariff(
+                state,
+                {"actor": "EU", "partner": "CHN", "sector": "electronics", "level": level},
+                CFG,
+            )
+        self.assertEqual(state["pending_costs"].get("EU", 0.0), 15.0)
+        multi_country.apply_set_tariff(
+            state,
+            {"actor": "EU", "partner": "IND", "sector": "services", "level": 1.0},
+            CFG,
+        )
+        self.assertEqual(state["pending_costs"].get("EU", 0.0), 30.0)
+        multi_country.end_turn(state, {}, CFG)
+        self.assertEqual(state["political_capital"]["EU"], 35.0)
+        self.assertEqual(state["tariffs"]["EU"]["CHN"]["electronics"], 0.40)
+        self.assertEqual(state["tariffs"]["EU"]["IND"]["services"], 1.0)
+        self.assertEqual(state["pending"], {})
+        self.assertEqual(state["pending_costs"], {})
+
+    def test_revision_at_zero_available_uses_refund_credit(self):
+        state = multi_country.initial_state(CFG)
+        state["political_capital"]["USA"] = 15.0
+
+        def set_usa(partner, level):
+            multi_country.apply_set_tariff(
+                state,
+                {"actor": "USA", "partner": partner, "sector": "steel_metals", "level": level},
+                CFG,
+            )
+
+        set_usa("CHN", 0.40)
+        self.assertEqual(state["pending_costs"].get("USA", 0.0), 15.0)
+        # Available is now 0, but revising the same cell is net-free.
+        set_usa("CHN", 1.0)
+        self.assertEqual(state["pending_costs"].get("USA", 0.0), 15.0)
+        # Cancelling the pending cell refunds it instead of trapping the player.
+        set_usa("CHN", 0.0)
+        self.assertEqual(state["pending_costs"].get("USA", 0.0), 0.0)
+        set_usa("EU", 0.05)
+        self.assertEqual(state["pending_costs"].get("USA", 0.0), 5.0)
+
+    def test_failed_set_tariff_leaves_state_unchanged(self):
+        state = multi_country.initial_state(CFG)
+        state["political_capital"]["USA"] = 10.0
+        multi_country.apply_set_tariff(
+            state,
+            {"actor": "USA", "partner": "CHN", "sector": "steel_metals", "level": 0.10},
+            CFG,
+        )
+        before = copy.deepcopy(state)
+        with self.assertRaises(ValueError):
+            multi_country.apply_set_tariff(
+                state,
+                {"actor": "USA", "partner": "EU", "sector": "energy", "level": 0.10},
+                CFG,
+            )
+        self.assertEqual(state, before)
+        with self.assertRaises(ValueError):
+            multi_country.apply_set_tariff(
+                state,
+                {"actor": "USA", "partner": "USA", "sector": "energy", "level": 0.10},
+                CFG,
+            )
+        self.assertEqual(state, before)
+
+    def test_legacy_stacked_pending_costs_recomputed_on_load(self):
+        state = multi_country.initial_state(CFG)
+        state["political_capital"]["EU"] = 45.0
+        state["pending"] = {
+            "EU": {"CHN": {"electronics": 0.40}, "IND": {"services": 0.0}}
+        }
+        state["pending_costs"] = {"EU": 45.0}
+        loaded = multi_country.handle(state, {"type": "get_state", "actor": "EU"}, CFG)
+        self.assertEqual(loaded["pending_costs"].get("EU", 0.0), 15.0)
+        multi_country.apply_set_tariff(
+            loaded,
+            {"actor": "EU", "partner": "IND", "sector": "services", "level": 1.0},
+            CFG,
+        )
+        self.assertEqual(loaded["pending_costs"].get("EU", 0.0), 30.0)
+
+    def test_pending_cost_invariant_under_random_revisions(self):
+        rng = random.Random(20261229)
+        state = multi_country.initial_state(CFG)
+        for cid in ACTORS:
+            state["political_capital"][cid] = 30.0
+        costs = CFG["political_capital"]["costs"]
+        levels = (0.0, 0.05, 0.10, 0.25, 0.40, 1.0)
+        for _ in range(200):
+            actor = rng.choice(ACTORS)
+            partner = rng.choice([c for c in ACTORS if c != actor])
+            sector = rng.choice(SECTORS)
+            before = copy.deepcopy(state)
+            try:
+                multi_country.apply_set_tariff(
+                    state,
+                    {
+                        "actor": actor,
+                        "partner": partner,
+                        "sector": sector,
+                        "level": rng.choice(levels),
+                    },
+                    CFG,
+                )
+            except ValueError:
+                self.assertEqual(state, before)
+                continue
+            expected = 0.0
+            for p, cells in state["pending"].get(actor, {}).items():
+                for s, pending_level in cells.items():
+                    delta = abs(pending_level - state["tariffs"][actor][p][s])
+                    if delta > 1e-12:
+                        tier = multi_country._tier_for_delta(delta, CFG)
+                        expected += float(costs[tier])
+            self.assertEqual(state["pending_costs"].get(actor, 0.0), expected)
+            self.assertGreaterEqual(
+                state["political_capital"][actor] - expected, -1e-9
+            )
 
     def test_diversion_third_country_gains(self):
         tariffs = merge_tariffs(all_cells("USA", "CHN", 0.5))

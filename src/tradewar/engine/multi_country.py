@@ -398,6 +398,8 @@ def _normalize_state(state, cfg):
         state["pending"] = {}
     if not isinstance(state.get("pending_costs"), dict):
         state["pending_costs"] = {}
+    for cid in ids:
+        _recompute_pending_costs(state, cid, cfg)
     capital_cfg = cfg["political_capital"]
     capital = state.get("political_capital", {})
     state["political_capital"] = {
@@ -458,25 +460,53 @@ def _available_capital(state, actor):
     return float(state["political_capital"][actor]) - spent
 
 
+def _cell_cost(state, actor, partner, sector, level, cfg):
+    """Net capital cost of one pending cell versus its effective tariff."""
+    delta = abs(float(level) - float(state["tariffs"][actor][partner][sector]))
+    if delta <= 1e-12:
+        return 0.0
+    tier = _tier_for_delta(delta, cfg)
+    return float(cfg["political_capital"]["costs"][tier])
+
+
+def _recompute_pending_costs(state, actor, cfg):
+    """Rebuild one actor's pending total from its pending cells (invariant)."""
+    total = 0.0
+    for partner, cells in state.get("pending", {}).get(actor, {}).items():
+        for sector, level in cells.items():
+            total += _cell_cost(state, actor, partner, sector, level, cfg)
+    costs = state.setdefault("pending_costs", {})
+    if total > 0 or actor in costs:
+        costs[actor] = total
+    return total
+
+
 def _queue_level(state, actor, partner, sector, level, cfg):
-    """Queue an absolute level, charging political capital by change tier."""
+    """Queue an absolute level, charging the net cost of this pending cell.
+
+    Revising an already-pending cell replaces its previous charge: the
+    affordability check uses (new cell cost - old cell cost), so lowering
+    a pending level refunds capital instead of charging again.
+    """
     level = _clamp_level(level, cfg)
-    base = _base_level(state, actor, partner, sector)
-    delta = abs(level - base)
-    cost = 0.0
-    if delta > 0:
-        tier = _tier_for_delta(delta, cfg)
-        cost = float(cfg["political_capital"]["costs"][tier])
-        if cost > _available_capital(state, actor) + 1e-12:
-            raise ValueError(f"{actor} lacks political capital for this action")
+    _recompute_pending_costs(state, actor, cfg)
+    pending_level = _pending_level(state, actor, partner, sector)
+    old_cost = (
+        _cell_cost(state, actor, partner, sector, pending_level, cfg)
+        if pending_level is not None
+        else 0.0
+    )
+    new_cost = _cell_cost(state, actor, partner, sector, level, cfg)
+    if new_cost - old_cost > _available_capital(state, actor) + 1e-12:
+        raise ValueError(f"{actor} lacks political capital for this action")
     pending_actor = state["pending"].setdefault(actor, {})
     is_new_cell = sector not in pending_actor.get(partner, {})
     count = sum(len(cell) for cell in pending_actor.values())
     if is_new_cell and count >= int(cfg["action_budget"]):
         raise ValueError(f"{actor} action budget exhausted this turn")
     pending_actor.setdefault(partner, {})[sector] = level
-    state["pending_costs"][actor] = float(state["pending_costs"].get(actor, 0.0)) + cost
-    return cost
+    _recompute_pending_costs(state, actor, cfg)
+    return new_cost
 
 
 def apply_set_tariff(state, payload, cfg):
