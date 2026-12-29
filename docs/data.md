@@ -329,7 +329,15 @@ Pipeline (Polars, `tools/`):
    concordance (`data/concordances/hs_chapter_to_sector.csv`) into
    `configs/world/real_world_2023.json` (WDI GDP/openness, BACI
    import shares and export mixes incl. ROW), validated against the
-   engine schema before writing.
+   engine schema before writing. Update (2026-12-29): the builder also
+   emits the measured joint matrix `baseline_flows_bn[i][j][s]`
+   (importer i, exporter j, sector s, bn USD; BACI values are thousand
+   USD, so divided by 1e6), and `baseline_flows` in the engine and JAX
+   env consume it directly when present. Configs without the matrix
+   keep the legacy separable derivation from the marginals. This also
+   removes the old GDP-times-openness import scaling for the real
+   config: cell totals are now measured BACI goods imports (for
+   example USA total imports about 2977 bn USD in 2023).
 4. `tools/sensitivity_sweep.py` re-solves the Nash benchmark over
    the ranges in `docs/parameters.md` section 5; finding at
    2026-12-28: validation holds across the swept ranges except

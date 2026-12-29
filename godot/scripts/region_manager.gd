@@ -95,6 +95,7 @@ var _partner_opt: OptionButton = null
 var _sector_opt: OptionButton = null
 var _tariff_slider: HSlider = null
 var _tariff_value_label: Label = null
+var _flow_label: Label = null
 var _status_label: Label = null
 var _info_label: Label = null
 var _metric_labels := {}  # actor -> Label
@@ -713,12 +714,14 @@ func _build_ui(layer: CanvasLayer) -> void:
 	_themed(_partner_opt)
 	_rebuild_partner_options()
 	_partner_opt.tooltip_text = "Actor your tariff targets - or click that actor on the map"
+	_partner_opt.item_selected.connect(_on_partner_changed)
 	_field_row(vbox, "Partner", _partner_opt)
 
 	_sector_opt = OptionButton.new()
 	_themed(_sector_opt)
 	_rebuild_sector_options()
 	_sector_opt.tooltip_text = "Trade sector the tariff applies to"
+	_sector_opt.item_selected.connect(_on_sector_changed)
 	_field_row(vbox, "Sector", _sector_opt)
 
 	_tariff_slider = HSlider.new()
@@ -729,6 +732,10 @@ func _build_ui(layer: CanvasLayer) -> void:
 	_tariff_slider.value_changed.connect(_on_tariff_value_changed)
 	_tariff_slider.tooltip_text = "Tariff level for the selected partner and sector"
 	_tariff_value_label = _mk_label("10%")
+	_flow_label = _mk_label("")
+	_flow_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_flow_label.custom_minimum_size = Vector2(200, 0)
+	_flow_label.tooltip_text = "Baseline trade for the selected partner and sector (bn USD): your imports from them, your exports to them, and the bilateral balance"
 	_tariff_value_label.custom_minimum_size = Vector2(36, 0)
 	var tariff_row := HBoxContainer.new()
 	tariff_row.add_theme_constant_override("separation", 6)
@@ -739,6 +746,7 @@ func _build_ui(layer: CanvasLayer) -> void:
 	tariff_row.add_child(_tariff_slider)
 	tariff_row.add_child(_tariff_value_label)
 	vbox.add_child(tariff_row)
+	vbox.add_child(_flow_label)
 
 	var set_btn := Button.new()
 	_themed(set_btn)
@@ -1176,6 +1184,34 @@ func _sync_slider_to_state() -> void:
 	var v := _merged_tariff(_you(), _partner(), _sector())
 	_tariff_slider.set_value_no_signal(v)
 	_tariff_value_label.text = "%d%%" % int(round(v * 100.0))
+	_refresh_flow_label()
+
+
+func _refresh_flow_label() -> void:
+	if _flow_label == null:
+		return
+	var flows: Dictionary = _state.get("baseline_flows", {})
+	var you := _you()
+	var partner := _partner()
+	var sector := _sector()
+	var imports_from: Dictionary = flows.get(you, {}).get(partner, {})
+	var exports_to: Dictionary = flows.get(partner, {}).get(you, {})
+	var imp := float(imports_from.get(sector, 0.0))
+	var exp := float(exports_to.get(sector, 0.0))
+	var imp_total := 0.0
+	for exporter in flows.get(you, {}):
+		imp_total += float(flows[you][exporter].get(sector, 0.0))
+	var exp_total := 0.0
+	for importer in flows:
+		exp_total += float(flows[importer].get(you, {}).get(sector, 0.0))
+	var imp_share := 100.0 * imp / imp_total if imp_total > 0.0 else 0.0
+	var exp_share := 100.0 * exp / exp_total if exp_total > 0.0 else 0.0
+	_flow_label.text = "Baseline %s trade with %s:\nImports from %s $%.1fbn (%.1f%% of your sector imports)\nExports to %s $%.1fbn (%.1f%% of your sector exports)\nBalance $%.1fbn" % [
+		String(SECTOR_NAMES.get(sector, sector)), partner,
+		partner, imp, imp_share,
+		partner, exp, exp_share,
+		exp - imp,
+	]
 
 
 func _apply_state(state: Dictionary) -> void:
@@ -1240,6 +1276,15 @@ func _on_you_changed(_index: int) -> void:
 	_refresh_heat()
 	_refresh_metrics()
 	_sync_slider_to_state()
+
+
+func _on_partner_changed(_index: int) -> void:
+	_sync_slider_to_state()
+
+
+func _on_sector_changed(_index: int) -> void:
+	_sync_slider_to_state()
+	_refresh_heat_matrix_label()
 
 
 func _on_tariff_value_changed(value: float) -> void:

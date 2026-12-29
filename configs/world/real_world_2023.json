@@ -56,13 +56,479 @@
       "name": "Services"
     }
   ],
-  "comment": "M7 real-data world config (baseline 2023): GDP/openness from WDI, import shares and export mixes from BACI via data/concordances/hs_chapter_to_sector.csv (builder: tools/build_baseline.py). Interim until sector-lock calibration: output_share, lobbying, and global elasticity/pass-through values carried over from stylized_world.json. EU openness is the EUU aggregate (intra-EU trade included).",
+  "baseline_flows_bn": {
+    "USA": {
+      "CHN": {
+        "agri_food": 6.388365861,
+        "energy": 0.365351375,
+        "steel_metals": 35.488679724,
+        "electronics": 222.18733007100002,
+        "services": 176.25714343200002
+      },
+      "EU": {
+        "agri_food": 26.297391842,
+        "energy": 14.731380287,
+        "steel_metals": 42.15140367,
+        "electronics": 96.691161299,
+        "services": 165.63297077500002
+      },
+      "JPN": {
+        "agri_food": 1.4743778799999998,
+        "energy": 0.7220800080000002,
+        "steel_metals": 8.282200971,
+        "electronics": 59.59779414,
+        "services": 70.90300882
+      },
+      "IND": {
+        "agri_food": 5.484478495,
+        "energy": 5.779687842000001,
+        "steel_metals": 9.123531473,
+        "electronics": 18.779944317,
+        "services": 42.434735986999996
+      },
+      "MEX": {
+        "agri_food": 44.120851799,
+        "energy": 25.204083501,
+        "steel_metals": 21.022526564,
+        "electronics": 189.46469874200002,
+        "services": 184.50834077599998
+      },
+      "CAN": {
+        "agri_food": 44.579909169,
+        "energy": 129.249769193,
+        "steel_metals": 44.448568046999995,
+        "electronics": 49.452687755999996,
+        "services": 147.422202145
+      },
+      "BRA": {
+        "agri_food": 6.035455107,
+        "energy": 6.520356243,
+        "steel_metals": 7.797462081999999,
+        "electronics": 5.002242131,
+        "services": 9.836813445
+      },
+      "ROW": {
+        "agri_food": 78.867714437,
+        "energy": 79.20779514499999,
+        "steel_metals": 88.150996465,
+        "electronics": 382.493987565,
+        "services": 424.90315931099997
+      }
+    },
+    "CHN": {
+      "USA": {
+        "agri_food": 28.440934314999996,
+        "energy": 24.389858083,
+        "steel_metals": 13.325159333999999,
+        "electronics": 38.833647752,
+        "services": 44.197596214
+      },
+      "EU": {
+        "agri_food": 13.831983095,
+        "energy": 0.7676547039999999,
+        "steel_metals": 13.180937947,
+        "electronics": 48.641302559,
+        "services": 64.385800494
+      },
+      "JPN": {
+        "agri_food": 1.368189646,
+        "energy": 1.7965170449999999,
+        "steel_metals": 18.404592478999998,
+        "electronics": 68.55967737099999,
+        "services": 40.894835604
+      },
+      "IND": {
+        "agri_food": 3.2685085490000003,
+        "energy": 1.204947068,
+        "steel_metals": 7.140716097,
+        "electronics": 1.978990055,
+        "services": 4.2859780789999995
+      },
+      "MEX": {
+        "agri_food": 0.6251417140000001,
+        "energy": 0.896820273,
+        "steel_metals": 5.655757969,
+        "electronics": 5.211700592000001,
+        "services": 2.096443838
+      },
+      "CAN": {
+        "agri_food": 8.700085143999999,
+        "energy": 6.292917413,
+        "steel_metals": 5.163252449,
+        "electronics": 1.277711745,
+        "services": 7.162875079
+      },
+      "BRA": {
+        "agri_food": 54.27547894,
+        "energy": 20.169059566000005,
+        "steel_metals": 23.477340450000003,
+        "electronics": 0.533865595,
+        "services": 6.403335019
+      },
+      "ROW": {
+        "agri_food": 101.939121858,
+        "energy": 422.60157182200004,
+        "steel_metals": 345.503217474,
+        "electronics": 346.847810247,
+        "services": 283.818860224
+      }
+    },
+    "EU": {
+      "USA": {
+        "agri_food": 9.748260003,
+        "energy": 75.542494726,
+        "steel_metals": 19.231397985,
+        "electronics": 69.26055523800001,
+        "services": 79.917689076
+      },
+      "CHN": {
+        "agri_food": 6.792674975,
+        "energy": 4.01351815,
+        "steel_metals": 41.22888313799999,
+        "electronics": 228.40646819800003,
+        "services": 149.17949116600002
+      },
+      "JPN": {
+        "agri_food": 0.449002168,
+        "energy": 0.135328899,
+        "steel_metals": 5.707956952,
+        "electronics": 24.89093165,
+        "services": 22.989864641
+      },
+      "IND": {
+        "agri_food": 3.3322852540000003,
+        "energy": 21.674074002,
+        "steel_metals": 12.301806287,
+        "electronics": 10.769832043,
+        "services": 18.717485202
+      },
+      "MEX": {
+        "agri_food": 1.0910566240000001,
+        "energy": 3.986705046,
+        "steel_metals": 2.134841029,
+        "electronics": 7.8767577719999995,
+        "services": 3.762183323
+      },
+      "CAN": {
+        "agri_food": 2.928577607,
+        "energy": 3.6244555010000004,
+        "steel_metals": 4.368175664,
+        "electronics": 3.784894168,
+        "services": 5.318212349
+      },
+      "BRA": {
+        "agri_food": 15.056274247,
+        "energy": 11.018908381,
+        "steel_metals": 6.993581255,
+        "electronics": 1.364116468,
+        "services": 5.84864787
+      },
+      "ROW": {
+        "agri_food": 229.739562548,
+        "energy": 430.49064936900004,
+        "steel_metals": 275.084013311,
+        "electronics": 478.105787631,
+        "services": 799.5581328869999
+      }
+    },
+    "JPN": {
+      "USA": {
+        "agri_food": 13.042204267999999,
+        "energy": 12.756177813999999,
+        "steel_metals": 7.406473783,
+        "electronics": 22.406273739,
+        "services": 22.303078008
+      },
+      "CHN": {
+        "agri_food": 9.106244915,
+        "energy": 1.598225809,
+        "steel_metals": 18.956344012,
+        "electronics": 83.18281913,
+        "services": 55.181065479999994
+      },
+      "EU": {
+        "agri_food": 8.736822762000001,
+        "energy": 0.265725068,
+        "steel_metals": 3.883726964,
+        "electronics": 10.903493769999999,
+        "services": 26.520758311
+      },
+      "IND": {
+        "agri_food": 0.783521067,
+        "energy": 0.126464085,
+        "steel_metals": 1.652918798,
+        "electronics": 0.9381620730000001,
+        "services": 2.008230958
+      },
+      "MEX": {
+        "agri_food": 1.2347869539999998,
+        "energy": 2.47e-06,
+        "steel_metals": 0.529813971,
+        "electronics": 1.61899701,
+        "services": 1.262534967
+      },
+      "CAN": {
+        "agri_food": 3.506375908,
+        "energy": 4.019984077,
+        "steel_metals": 2.339354519,
+        "electronics": 0.6676028639999999,
+        "services": 2.2182569
+      },
+      "BRA": {
+        "agri_food": 4.510969781,
+        "energy": 0.012256038,
+        "steel_metals": 4.316918381,
+        "electronics": 0.105564093,
+        "services": 0.479444001
+      },
+      "ROW": {
+        "agri_food": 31.167806498,
+        "energy": 171.597081682,
+        "steel_metals": 50.243244796999996,
+        "electronics": 88.970659825,
+        "services": 83.498758919
+      }
+    },
+    "IND": {
+      "USA": {
+        "agri_food": 1.4894092879999998,
+        "energy": 13.771396102,
+        "steel_metals": 5.29480338,
+        "electronics": 9.375876684,
+        "services": 11.646116438
+      },
+      "CHN": {
+        "agri_food": 0.400721445,
+        "energy": 0.71854937,
+        "steel_metals": 20.881262708,
+        "electronics": 70.449662912,
+        "services": 27.027334393
+      },
+      "EU": {
+        "agri_food": 1.461881155,
+        "energy": 1.2721926430000001,
+        "steel_metals": 5.239410039,
+        "electronics": 11.395777778,
+        "services": 12.143128052
+      },
+      "JPN": {
+        "agri_food": 0.019389755,
+        "energy": 0.35120075500000003,
+        "steel_metals": 6.772811107,
+        "electronics": 6.813368518,
+        "services": 4.36462084
+      },
+      "MEX": {
+        "agri_food": 0.028931316,
+        "energy": 2.045095658,
+        "steel_metals": 0.19595801399999999,
+        "electronics": 1.372583392,
+        "services": 0.413068643
+      },
+      "CAN": {
+        "agri_food": 0.6626662289999999,
+        "energy": 2.32751874,
+        "steel_metals": 0.7408009470000001,
+        "electronics": 0.47345007299999997,
+        "services": 2.151459202
+      },
+      "BRA": {
+        "agri_food": 2.882414706,
+        "energy": 0.742848441,
+        "steel_metals": 0.608294476,
+        "electronics": 0.182966238,
+        "services": 0.6333785
+      },
+      "ROW": {
+        "agri_food": 23.404715117,
+        "energy": 202.277736873,
+        "steel_metals": 51.890927015,
+        "electronics": 44.121706593999996,
+        "services": 114.990442093
+      }
+    },
+    "MEX": {
+      "USA": {
+        "agri_food": 28.380454321,
+        "energy": 43.34601247799999,
+        "steel_metals": 35.652863722999996,
+        "electronics": 96.684797484,
+        "services": 82.85582459
+      },
+      "CHN": {
+        "agri_food": 0.786512787,
+        "energy": 0.9741624189999999,
+        "steel_metals": 9.823179285,
+        "electronics": 52.48151369,
+        "services": 32.062969835000004
+      },
+      "EU": {
+        "agri_food": 1.903120932,
+        "energy": 0.38126580699999996,
+        "steel_metals": 3.618600054,
+        "electronics": 14.654278467000001,
+        "services": 14.481601476
+      },
+      "JPN": {
+        "agri_food": 0.020915532,
+        "energy": 0.499969499,
+        "steel_metals": 3.035868865,
+        "electronics": 6.361546736999999,
+        "services": 5.250881939999999
+      },
+      "IND": {
+        "agri_food": 0.13866046799999998,
+        "energy": 0.001839888,
+        "steel_metals": 1.3796407050000001,
+        "electronics": 1.294252669,
+        "services": 3.229193543
+      },
+      "CAN": {
+        "agri_food": 2.113472208,
+        "energy": 0.08704358999999999,
+        "steel_metals": 1.114275683,
+        "electronics": 1.324778436,
+        "services": 2.769333594
+      },
+      "BRA": {
+        "agri_food": 2.327228522,
+        "energy": 0.023136649999999998,
+        "steel_metals": 1.1819293640000001,
+        "electronics": 1.427341835,
+        "services": 3.702620038
+      },
+      "ROW": {
+        "agri_food": 5.9384456310000004,
+        "energy": 1.6797403640000002,
+        "steel_metals": 12.944698251,
+        "electronics": 44.106949972,
+        "services": 29.703111253
+      }
+    },
+    "CAN": {
+      "USA": {
+        "agri_food": 28.916467826,
+        "energy": 29.338369885,
+        "steel_metals": 28.126352261999997,
+        "electronics": 67.580778786,
+        "services": 130.013393379
+      },
+      "CHN": {
+        "agri_food": 1.434244816,
+        "energy": 0.151490951,
+        "steel_metals": 6.918393088999999,
+        "electronics": 28.78697966,
+        "services": 25.313854816
+      },
+      "EU": {
+        "agri_food": 4.529486078,
+        "energy": 1.895189525,
+        "steel_metals": 5.601199617,
+        "electronics": 10.970825855000001,
+        "services": 16.221701067
+      },
+      "JPN": {
+        "agri_food": 0.14895725,
+        "energy": 0.147277546,
+        "steel_metals": 0.768448017,
+        "electronics": 4.941672854,
+        "services": 8.363280346
+      },
+      "IND": {
+        "agri_food": 0.7745858659999999,
+        "energy": 0.07122729000000001,
+        "steel_metals": 0.792339527,
+        "electronics": 0.926645019,
+        "services": 2.505032307
+      },
+      "MEX": {
+        "agri_food": 3.035863085,
+        "energy": 0.0016164850000000002,
+        "steel_metals": 1.234887118,
+        "electronics": 12.024195805,
+        "services": 17.117294379
+      },
+      "BRA": {
+        "agri_food": 1.0173969330000001,
+        "energy": 0.093509263,
+        "steel_metals": 1.845437984,
+        "electronics": 0.407011517,
+        "services": 2.6867949990000004
+      },
+      "ROW": {
+        "agri_food": 9.563933812999998,
+        "energy": 8.011780229000001,
+        "steel_metals": 11.186342174,
+        "electronics": 25.03441695,
+        "services": 45.503877918
+      }
+    },
+    "BRA": {
+      "USA": {
+        "agri_food": 0.507467219,
+        "energy": 9.774307977,
+        "steel_metals": 4.435248571,
+        "electronics": 13.037587965,
+        "services": 12.149764583000001
+      },
+      "CHN": {
+        "agri_food": 0.471857099,
+        "energy": 0.700267218,
+        "steel_metals": 10.201363683,
+        "electronics": 26.164286474,
+        "services": 20.299927882
+      },
+      "EU": {
+        "agri_food": 2.400385113,
+        "energy": 2.692334604,
+        "steel_metals": 3.568169479,
+        "electronics": 9.371203788,
+        "services": 12.000439581
+      },
+      "JPN": {
+        "agri_food": 0.016118050999999998,
+        "energy": 0.119624675,
+        "steel_metals": 0.898807836,
+        "electronics": 2.404995941,
+        "services": 1.846938558
+      },
+      "IND": {
+        "agri_food": 0.115236061,
+        "energy": 1.201135023,
+        "steel_metals": 2.094935084,
+        "electronics": 1.220687918,
+        "services": 2.482471404
+      },
+      "MEX": {
+        "agri_food": 0.062254494,
+        "energy": 0.002092536,
+        "steel_metals": 0.898023363,
+        "electronics": 2.059405778,
+        "services": 2.749139295
+      },
+      "CAN": {
+        "agri_food": 0.104916888,
+        "energy": 0.120130016,
+        "steel_metals": 0.174924867,
+        "electronics": 0.485919266,
+        "services": 2.4829261409999996
+      },
+      "ROW": {
+        "agri_food": 9.768783974,
+        "energy": 23.459320411,
+        "steel_metals": 13.158086496,
+        "electronics": 19.268292531,
+        "services": 37.802228648
+      }
+    }
+  },
+  "comment": "M7 real-data world config (baseline 2023): GDP/openness from WDI, measured baseline_flows_bn[i][j][s] (importer i, exporter j, sector s, bn USD) and derived import-share/export-mix marginals from BACI via data/concordances/hs_chapter_to_sector.csv (builder: tools/build_baseline.py). Interim until sector-lock calibration: output_share, lobbying, and global elasticity/pass-through values carried over from stylized_world.json. EU openness is the EUU aggregate (intra-EU trade included).",
   "row_export_mix": {
     "agri_food": 0.0827438381881769,
-    "energy": 0.22598529344559246,
-    "steel_metals": 0.14311084659109935,
-    "electronics": 0.24110759843097482,
-    "services": 0.30705242334415656
+    "energy": 0.22598529344559257,
+    "steel_metals": 0.1431108465910993,
+    "electronics": 0.24110759843097485,
+    "services": 0.3070524233441565
   },
   "countries": [
     {
@@ -79,10 +545,10 @@
       },
       "export_mix": {
         "agri_food": 0.09259030208410197,
-        "energy": 0.18582990510598554,
-        "steel_metals": 0.08669744369729417,
-        "electronics": 0.2837901474588239,
-        "services": 0.35109220165379446
+        "energy": 0.18582990510598552,
+        "steel_metals": 0.08669744369729412,
+        "electronics": 0.28379014745882386,
+        "services": 0.3510922016537945
       },
       "lobbying": {
         "agri_food": 1.2,
@@ -92,14 +558,14 @@
         "services": 0.2
       },
       "import_shares": {
-        "CHN": 0.14802740958619592,
-        "EU": 0.11605543782499815,
-        "JPN": 0.047355221897119645,
-        "IND": 0.02741036653893889,
-        "MEX": 0.15596598320510185,
-        "CAN": 0.13945058831679868,
-        "BRA": 0.011821158399582418,
-        "ROW": 0.3539138342312645
+        "CHN": 0.1480274095861959,
+        "EU": 0.11605543782499814,
+        "JPN": 0.04735522189711964,
+        "IND": 0.02741036653893888,
+        "MEX": 0.15596598320510188,
+        "CAN": 0.13945058831679866,
+        "BRA": 0.011821158399582416,
+        "ROW": 0.35391383423126443
       }
     },
     {
@@ -130,8 +596,8 @@
       },
       "import_shares": {
         "USA": 0.07146520171532462,
-        "EU": 0.06745115840106963,
-        "JPN": 0.06276438886490011,
+        "EU": 0.06745115840106965,
+        "JPN": 0.0627643888649001,
         "IND": 0.008564651475320597,
         "MEX": 0.006939169380607946,
         "CAN": 0.01369875652022582,
@@ -152,11 +618,11 @@
         "services": 0.7
       },
       "export_mix": {
-        "agri_food": 0.12055444598120185,
+        "agri_food": 0.12055444598120187,
         "energy": 0.06465078992798431,
-        "steel_metals": 0.11053722287745986,
-        "electronics": 0.26190346069691667,
-        "services": 0.44235408051643726
+        "steel_metals": 0.11053722287745991,
+        "electronics": 0.2619034606969167,
+        "services": 0.44235408051643715
       },
       "lobbying": {
         "agri_food": 1.6,
@@ -191,9 +657,9 @@
       "export_mix": {
         "agri_food": 0.0120521793841386,
         "energy": 0.017222766463354085,
-        "steel_metals": 0.12454872070068712,
+        "steel_metals": 0.1245487207006871,
         "electronics": 0.4251940747017288,
-        "services": 0.42098225875009126
+        "services": 0.4209822587500914
       },
       "lobbying": {
         "agri_food": 0.9,
@@ -203,13 +669,13 @@
         "services": 0.5
       },
       "import_shares": {
-        "USA": 0.10332638783508992,
-        "CHN": 0.22282695008535583,
-        "EU": 0.06671960315583482,
-        "IND": 0.00730618681758655,
-        "MEX": 0.0061614999381404715,
-        "CAN": 0.01691057573073995,
-        "BRA": 0.01249922153074224,
+        "USA": 0.10332638783508993,
+        "CHN": 0.22282695008535588,
+        "EU": 0.06671960315583485,
+        "IND": 0.0073061868175865515,
+        "MEX": 0.006161499938140472,
+        "CAN": 0.016910575730739952,
+        "BRA": 0.012499221530742241,
         "ROW": 0.5642495749065102
       }
     },
@@ -226,11 +692,11 @@
         "services": 0.6
       },
       "export_mix": {
-        "agri_food": 0.11197297904390731,
-        "energy": 0.1848362151868288,
-        "steel_metals": 0.1572576560053137,
+        "agri_food": 0.11197297904390735,
+        "energy": 0.18483621518682883,
+        "steel_metals": 0.15725765600531372,
         "electronics": 0.16181935690542631,
-        "services": 0.38411379285852393
+        "services": 0.3841137928585239
       },
       "lobbying": {
         "agri_food": 1.6,
@@ -240,14 +706,14 @@
         "services": 0.5
       },
       "import_shares": {
-        "USA": 0.06270792187912415,
-        "CHN": 0.1801976864595082,
-        "EU": 0.047527427738514524,
+        "USA": 0.06270792187912413,
+        "CHN": 0.18019768645950818,
+        "EU": 0.04752742773851452,
         "JPN": 0.027632578640815034,
-        "MEX": 0.0061167685974044044,
-        "CAN": 0.009586050204252333,
-        "BRA": 0.007616333514697568,
-        "ROW": 0.6586152329656838
+        "MEX": 0.006116768597404404,
+        "CAN": 0.00958605020425233,
+        "BRA": 0.007616333514697566,
+        "ROW": 0.6586152329656837
       }
     },
     {
@@ -277,14 +743,14 @@
         "services": 0.5
       },
       "import_shares": {
-        "USA": 0.5219155381220754,
-        "CHN": 0.17486017549656055,
-        "EU": 0.06373669318653746,
-        "JPN": 0.027593173684253826,
-        "IND": 0.010993456799488871,
-        "CAN": 0.01347700579151708,
-        "BRA": 0.015756890289956287,
-        "ROW": 0.17166706662961057
+        "USA": 0.5219155381220755,
+        "CHN": 0.17486017549656058,
+        "EU": 0.06373669318653749,
+        "JPN": 0.02759317368425383,
+        "IND": 0.010993456799488873,
+        "CAN": 0.013477005791517083,
+        "BRA": 0.01575689028995629,
+        "ROW": 0.17166706662961062
       }
     },
     {
@@ -303,7 +769,7 @@
         "agri_food": 0.13409295079121017,
         "energy": 0.2663881354321101,
         "steel_metals": 0.11876719617170454,
-        "electronics": 0.11908254514775449,
+        "electronics": 0.11908254514775446,
         "services": 0.3616691724572208
       },
       "lobbying": {
@@ -314,14 +780,14 @@
         "services": 0.5
       },
       "import_shares": {
-        "USA": 0.5220110842213564,
-        "CHN": 0.11508211325281893,
-        "EU": 0.07209231276066075,
-        "JPN": 0.026414648153057593,
-        "IND": 0.009319496733417209,
-        "MEX": 0.06142224283983368,
-        "BRA": 0.011121548365124651,
-        "ROW": 0.1825365536737308
+        "USA": 0.5220110842213563,
+        "CHN": 0.1150821132528189,
+        "EU": 0.07209231276066073,
+        "JPN": 0.026414648153057583,
+        "IND": 0.009319496733417207,
+        "MEX": 0.06142224283983366,
+        "BRA": 0.011121548365124648,
+        "ROW": 0.18253655367373084
       }
     },
     {
@@ -351,14 +817,14 @@
         "services": 0.5
       },
       "import_shares": {
-        "USA": 0.15786707107703718,
+        "USA": 0.15786707107703715,
         "CHN": 0.22881371698910546,
-        "EU": 0.11881273160708684,
-        "JPN": 0.020914044772549708,
-        "IND": 0.0281457808115841,
-        "MEX": 0.022830516504229573,
-        "CAN": 0.013327493122225732,
-        "ROW": 0.40928864511618135
+        "EU": 0.11881273160708683,
+        "JPN": 0.02091404477254971,
+        "IND": 0.028145780811584097,
+        "MEX": 0.02283051650422957,
+        "CAN": 0.01332749312222573,
+        "ROW": 0.4092886451161813
       }
     }
   ]

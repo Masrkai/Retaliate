@@ -53,6 +53,39 @@ class TestMultiCountryEngine(unittest.TestCase):
         self.assertAlmostEqual(usa_total, 27000.0 * 0.14, places=6)
         self.assertIn("ROW", flows["USA"])
 
+    def test_measured_baseline_flows_bn_override_derivation(self):
+        cfg = copy.deepcopy(CFG)
+        cfg["baseline_flows_bn"] = {"USA": {"CAN": {"energy": 10.0}}}
+        multi_country.validate_config(cfg)
+        flows = multi_country.baseline_flows(cfg)
+        self.assertEqual(flows["USA"]["CAN"]["energy"], 10.0)
+        # Dense zero-fill: unlisted cells and exporters are 0.0, and the
+        # measured matrix replaces (not rescales) the legacy derivation.
+        self.assertEqual(flows["USA"]["CAN"]["electronics"], 0.0)
+        self.assertEqual(flows["USA"]["ROW"]["energy"], 0.0)
+        self.assertEqual(flows["CAN"]["USA"]["energy"], 0.0)
+        self.assertEqual(flows["CHN"]["USA"]["agri_food"], 0.0)
+
+    def test_baseline_flows_bn_validation_rejects_bad_cells(self):
+        bad_matrices = [
+            {"USA": {"CAN": {"unknown_sector": 1.0}}},
+            {"USA": {"CAN": {"energy": -1.0}}},
+            {"USA": {"USA": {"energy": 1.0}}},
+            {"XXX": {"CAN": {"energy": 1.0}}},
+            {"USA": {"XXX": {"energy": 1.0}}},
+        ]
+        for bad in bad_matrices:
+            cfg = copy.deepcopy(CFG)
+            cfg["baseline_flows_bn"] = bad
+            with self.assertRaises(ValueError):
+                multi_country.validate_config(cfg)
+
+    def test_initial_state_carries_baseline_flows(self):
+        state = multi_country.initial_state(CFG)
+        flows = multi_country.baseline_flows(CFG)
+        self.assertEqual(state["baseline_flows"], flows)
+        self.assertGreater(state["baseline_flows"]["USA"]["CHN"]["electronics"], 0.0)
+
     def test_set_tariff_queues_with_cost_until_end_turn(self):
         state = multi_country.initial_state(CFG)
         multi_country.apply_set_tariff(

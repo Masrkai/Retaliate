@@ -5,8 +5,12 @@ Outputs configs/world/real_world_2023.json in the stylized schema
 configs/world/stylized_world.json for the calibrated baseline once
 BACI flows are present. Derived from data:
 - gdp (bn USD) and openness (trade % GDP / 100) from WDI
+- baseline_flows_bn: measured BACI value by (importer, exporter,
+  sector), bn USD, via the HS chapter concordance
+  (data/concordances/hs_chapter_to_sector.csv) - the joint matrix
+  F[i,j,s] the engine consumes directly when present
 - import_shares and export_mix (incl. ROW) from BACI aggregated by
-  the HS chapter concordance (data/concordances/hs_chapter_to_sector.csv)
+  the same concordance (kept as derived marginals for compat)
 Still interim (labelled in the output comment and docs/data.md):
 output_share and lobbying carry over from the stylized config until
 ICIO/output calibration, and global elasticities stay at the
@@ -98,6 +102,25 @@ def build_config(wdi_path, baci_path, concordance_path, stylized_path):
         if total > 0:
             mix[row["exporter"]][row["sector"]] = row["value"] / total
 
+    # baseline_flows_bn[i][j][s]: measured BACI value, exporter j to
+    # importer i, sector s, in bn USD (BACI v is thousand USD, so
+    # /1e6). Dense over the 8 importers x (7 actors + ROW) x sectors;
+    # cells absent from BACI stay 0.0.
+    by_cell = baci.group_by(["importer", "exporter", "sector"]).agg(
+        pl.col("v").sum().alias("value")
+    )
+    flows_bn = {
+        actor: {
+            exporter: {s: 0.0 for s in sectors}
+            for exporter in [a for a in ACTORS if a != actor] + ["ROW"]
+        }
+        for actor in ACTORS
+    }
+    for row in by_cell.iter_rows(named=True):
+        importers = flows_bn.get(row["importer"])
+        if importers is not None and row["exporter"] in importers:
+            importers[row["exporter"]][row["sector"]] = row["value"] / 1e6
+
     countries = []
     for actor in ACTORS:
         row = macro[actor]
@@ -126,11 +149,13 @@ def build_config(wdi_path, baci_path, concordance_path, stylized_path):
         })
 
     cfg = {key: stylized[key] for key in stylized if key not in ("countries", "comment", "row_export_mix")}
+    cfg["baseline_flows_bn"] = flows_bn
     cfg["comment"] = (
         "M7 real-data world config (baseline 2023): GDP/openness from WDI, "
-        "import shares and export mixes from BACI via "
-        "data/concordances/hs_chapter_to_sector.csv (builder: "
-        "tools/build_baseline.py). Interim until sector-lock calibration: "
+        "measured baseline_flows_bn[i][j][s] (importer i, exporter j, "
+        "sector s, bn USD) and derived import-share/export-mix marginals "
+        "from BACI via data/concordances/hs_chapter_to_sector.csv "
+        "(builder: tools/build_baseline.py). Interim until sector-lock calibration: "
         "output_share, lobbying, and global elasticity/pass-through values "
         "carried over from stylized_world.json. EU openness is the EUU "
         "aggregate (intra-EU trade included)."

@@ -77,6 +77,33 @@ class TestM7Tools(unittest.TestCase):
             eu = next(c for c in cfg["countries"] if c["id"] == "EU")
             self.assertGreater(eu["export_mix"]["electronics"], 0.0)
 
+    def test_builder_emits_measured_joint_flows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wdi = Path(tmp) / "wdi.csv"
+            baci = Path(tmp) / "baci.csv"
+            _write_wdi(wdi)
+            _write_baci(baci)
+            cfg = build_baseline.build_config(
+                wdi, baci,
+                REPO / "data" / "concordances" / "hs_chapter_to_sector.csv",
+                REPO / "configs" / "world" / "stylized_world.json",
+            )
+            flows = cfg["baseline_flows_bn"]
+            # BACI v is thousand USD; bn USD = v / 1e6. Joint cells:
+            # CHN(156) -> USA(842) HS85 electronics 300; USA -> CHN HS12
+            # agri 200; ROW(999) -> USA HS27 energy 100; DEU/EU -> USA
+            # HS72 steel 100 (and no EU electronics to USA in fixtures).
+            self.assertAlmostEqual(flows["USA"]["CHN"]["electronics"], 300.0 / 1e6)
+            self.assertAlmostEqual(flows["CHN"]["USA"]["agri_food"], 200.0 / 1e6)
+            self.assertAlmostEqual(flows["USA"]["ROW"]["energy"], 100.0 / 1e6)
+            self.assertAlmostEqual(flows["USA"]["EU"]["steel_metals"], 100.0 / 1e6)
+            self.assertEqual(flows["USA"]["EU"]["electronics"], 0.0)
+            # The engine consumes the measured matrix directly.
+            engine_flows = multi_country.baseline_flows(cfg)
+            self.assertAlmostEqual(
+                engine_flows["USA"]["CHN"]["electronics"], 300.0 / 1e6
+            )
+
     def test_real_concordances_cover_their_ranges(self):
         hs = build_baseline.load_concordance(
             REPO / "data" / "concordances" / "hs_chapter_to_sector.csv"

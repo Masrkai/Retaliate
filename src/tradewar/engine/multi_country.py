@@ -16,7 +16,9 @@ like the M1 oracle. Numeric starting points live in
 docs/parameters.md section 1 and are mirrored in
 configs/world/stylized_world.json; country/flow values there are a
 synthetic stylized calibration, not measured data (real calibration is
-M7). Baseline flows are derived by baseline_flows below.
+M7). Baseline flows come from baseline_flows below: the measured
+baseline_flows_bn matrix when the config carries one (real_world_2023),
+else the legacy separable derivation from import shares and export mixes.
 
 Retaliation is emergent from agent choices only (Mechanics 5.10): this
 engine contains no retaliation rule. In file-protocol mode end_turn runs
@@ -77,6 +79,34 @@ def validate_config(cfg):
                 raise ValueError(f"{country['id']} imports from unknown actor {exporter}")
     if abs(sum(cfg["row_export_mix"].values()) - 1.0) > 1e-6:
         raise ValueError("row_export_mix must sum to 1")
+    flows_bn = cfg.get("baseline_flows_bn")
+    if flows_bn is not None:
+        if not isinstance(flows_bn, dict):
+            raise ValueError("baseline_flows_bn must be a dict importer->exporter->sector")
+        known_exporters = set(ids) | {ROW_ID}
+        for importer, by_exporter in flows_bn.items():
+            if importer not in ids:
+                raise ValueError(f"baseline_flows_bn unknown importer {importer}")
+            if not isinstance(by_exporter, dict):
+                raise ValueError(f"baseline_flows_bn[{importer}] must be a dict by exporter")
+            for exporter, by_sector in by_exporter.items():
+                if exporter not in known_exporters:
+                    raise ValueError(f"baseline_flows_bn unknown exporter {exporter}")
+                if exporter == importer:
+                    raise ValueError(f"baseline_flows_bn self-flow for {importer}")
+                if not isinstance(by_sector, dict):
+                    raise ValueError(
+                        f"baseline_flows_bn[{importer}][{exporter}] must be a dict by sector"
+                    )
+                for sector, value in by_sector.items():
+                    if sector not in sectors:
+                        raise ValueError(f"baseline_flows_bn unknown sector {sector}")
+                    amount = float(value)
+                    if amount < 0 or amount != amount or amount in (float("inf"), float("-inf")):
+                        raise ValueError(
+                            f"baseline_flows_bn[{importer}][{exporter}][{sector}] "
+                            "must be finite and non-negative"
+                        )
 
 
 def country_ids(cfg):
@@ -107,11 +137,30 @@ def lobbying_weights(cfg, country_id):
 
 
 def baseline_flows(cfg):
-    """Derived baseline F[i,j,s]: GDP[i] * openness[i] * share[i,j] * mix[j,s].
+    """Baseline F[i,j,s] in bn USD: importer -> exporter -> sector.
 
-    Indexing is importer -> exporter -> sector, exporters include ROW.
+    Measured configs carry baseline_flows_bn (same indexing, bn USD,
+    from BACI - see tools/build_baseline.py); it is returned dense
+    (every actor plus ROW for every importer, zero-filled). Configs
+    without it keep the legacy separable derivation
+    GDP[i] * openness[i] * share[i,j] * mix[j,s]. Exporters include ROW.
     """
     sectors = sector_ids(cfg)
+    flows_bn = cfg.get("baseline_flows_bn")
+    if flows_bn is not None:
+        exporters = country_ids(cfg) + [ROW_ID]
+        return {
+            importer["id"]: {
+                exporter: {
+                    s: float(
+                        flows_bn.get(importer["id"], {}).get(exporter, {}).get(s, 0.0)
+                    )
+                    for s in sectors
+                }
+                for exporter in exporters
+            }
+            for importer in cfg["countries"]
+        }
     by_id = _by_id(cfg)
     mixes = {cid: c["export_mix"] for cid, c in by_id.items()}
     mixes[ROW_ID] = cfg["row_export_mix"]
@@ -368,6 +417,9 @@ def _sync_metrics(state, cfg):
         }
     state["metrics"] = metrics
     state["world_trade_index"] = outcomes["world_trade_index"]
+    # Pairwise baseline flows (bn USD) for the presentation layer: the
+    # decision panel shows the selected partner/sector cell from this.
+    state["baseline_flows"] = baseline_flows(cfg)
     return state
 
 
