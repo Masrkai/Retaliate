@@ -14,5 +14,4 @@ script = ExtResource("3_bridge")
 
 [node name="Camera2D" type="Camera2D" parent="."]
 position = Vector2(10, -20)
-zoom = Vector2(3.2, 3.2)
 script = ExtResource("2_camera")

@@ -13,7 +13,7 @@ const GUIDE_VERSION := 1
 
 const DEFAULTS := {
 	"camera": {"pan_speed": 1.0, "zoom_speed": 1.0, "smoothing": true, "edge_pan": false},
-	"display": {"ui_scale": 1.0},
+	"display": {"ui_scale": 1.0, "window_mode": "borderless"},
 	"gameplay": {"difficulty": "normal", "confirm_reset": true, "spectator": false},
 	"assistance": {"advisor_hints": true},
 	"guide": {"seen_version": 0},
@@ -44,6 +44,11 @@ func _ready() -> void:
 			for key in _data[section].keys():
 				if cfg.has_section_key(section, key):
 					_data[section][key] = cfg.get_value(section, key, _data[section][key])
+	# Godot 4.6.3 exposes no display/window/size/min_* ProjectSetting,
+	# so enforce the project.godot minimum at runtime here (the one
+	# place that already owns display settings).
+	get_window().min_size = Vector2i(960, 540)
+	_apply_window_mode.call_deferred()
 
 
 func get_value(section: String, key: String, fallback: Variant = null) -> Variant:
@@ -62,11 +67,28 @@ func set_value(section: String, key: String, value: Variant) -> void:
 	_data[section][key] = value
 	_save()
 	value_changed.emit(section, key, value)
+	if section == "display" and key == "window_mode":
+		_apply_window_mode.call_deferred()
+
+
+func _apply_window_mode() -> void:
+	# Borderless fullscreen (WINDOW_MODE_FULLSCREEN) fills the current
+	# screen at native resolution without exclusive-fullscreen mode
+	# switching; never read monitor sizes here - the OS window manager
+	# supplies the size and the game only reacts to viewport changes.
+	match String(get_value("display", "window_mode", "borderless")):
+		"windowed":
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		"maximized":
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
+		_:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 
 func reset_defaults() -> void:
 	_data = DEFAULTS.duplicate(true)
 	_save()
+	_apply_window_mode.call_deferred()
 	for section in _data.keys():
 		for key in _data[section].keys():
 			value_changed.emit(section, key, _data[section][key])

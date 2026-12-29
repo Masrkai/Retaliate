@@ -117,6 +117,23 @@ the EU - and sets it as Partner. Settings persist inside the
 payload (section 7 below) using the levels in
 `docs/components/agent.md` section 5.
 
+Window and compact HUD (2026-12-29): the game launches borderless
+fullscreen (`window/size/mode=3`, `DisplayServer.WINDOW_MODE_FULLSCREEN`)
+at the current screen's native resolution with a 960x540 minimum
+window size; the window mode is the persisted `display.window_mode`
+setting (windowed / borderless / maximized, applied deferred by the
+Settings autoload - no exclusive fullscreen, no manual monitor-size
+reads in game code). Reset view recomputes the fit zoom from the
+live viewport, `min(viewport_w / 360, viewport_h / 180)` clamped to
+the zoom range, so it refits at any window or monitor size; resizing
+alone never moves the camera. The HUD is density-token compact
+(font 13, panel margins 6, separation 3, button padding 2, quiet
+gold borders at half alpha except the End Turn accent): a slim
+top bar carries difficulty, spectator, reset, and the one-line
+status (full text in its tooltip), the decision panel holds only
+the every-turn loop, and metrics sit in a Metrics / Heat / Wire
+tab column that starts hidden below about 1150px viewport width.
+
 ## 6. Proposed Godot layout
 
 Presentation lives in the Godot project, outside the Python package. Layout is a starting point *(proposed)*:

@@ -22,12 +22,22 @@ var _reset_zoom := 1.0
 var _settings: Node = null
 
 
+## Zoom that fits the whole world (360 x 180 degrees) in the actual
+## viewport, clamped to the usual range. Recomputed from the live
+## viewport on every reset-view press, so it tracks fullscreen,
+## windowed, and multi-monitor sizes without reading monitor sizes.
+func fit_zoom() -> float:
+	var size := get_viewport_rect().size
+	return clampf(minf(size.x / 360.0, size.y / 180.0), MIN_ZOOM, MAX_ZOOM)
+
+
 func _ready() -> void:
 	_settings = get_node_or_null("/root/Settings")
 	_reset_pos = position
-	_reset_zoom = zoom.x
+	_reset_zoom = fit_zoom()
+	zoom = Vector2(_reset_zoom, _reset_zoom)
 	_target_pos = position
-	_target_zoom = zoom.x
+	_target_zoom = _reset_zoom
 	_clamp_targets()
 
 
@@ -77,6 +87,7 @@ func _process(delta: float) -> void:
 		_target_zoom = clampf(_target_zoom * exp(-1.2 * zoom_mult * delta), MIN_ZOOM, MAX_ZOOM)
 	if Input.is_action_just_pressed("reset_view"):
 		_target_pos = _reset_pos
+		_reset_zoom = fit_zoom()
 		_target_zoom = _reset_zoom
 	_clamp_targets()
 	if bool(_setting("smoothing", true)) and delta > 0.0:

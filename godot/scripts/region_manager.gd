@@ -50,12 +50,12 @@ var _theme: Theme = null
 var _ui_panels: Array = []  # PanelContainers that block map hover picking
 var _tooltip: Label = null
 var _help_panel: PanelContainer = null
-var _help_controls_label: Label = null
+var _help_controls_grid: GridContainer = null
 var _guide_dont_show: CheckBox = null
 var _settings_panel: PanelContainer = null
+var _metrics_panel: PanelContainer = null
 var _confirm_reset: ConfirmationDialog = null
 var _difficulty_opt: OptionButton = null
-var _difficulty_desc: Label = null
 var _advisor_heading: Label = null
 var _news_heading: Label = null
 var _cursor_hand := false
@@ -69,7 +69,7 @@ var _set_smoothing_check: CheckBox = null
 var _set_edge_pan_check: CheckBox = null
 var _set_ui_scale_slider: HSlider = null
 var _set_confirm_reset_check: CheckBox = null
-var _set_difficulty_opt: OptionButton = null
+var _set_window_mode_opt: OptionButton = null
 var _set_advisor_check: CheckBox = null
 const GUIDE_VERSION := 1  # Keep in sync with settings_manager.gd.
 const DIFFICULTIES: Array = ["easy", "normal", "hard"]
@@ -77,6 +77,11 @@ const DIFFICULTY_LABELS := {
 	"easy": "Easy - free-trader opponents, forgiving",
 	"normal": "Normal - utility opponents, varied retaliation",
 	"hard": "Hard - learned league policy (applies next turn)",
+}
+const WINDOW_MODES: Array = ["windowed", "borderless", "maximized"]
+const WINDOW_MODE_LABELS := {
+	"windowed": "Windowed", "borderless": "Borderless fullscreen",
+	"maximized": "Maximized",
 }
 var _actor_labels := {}  # actor -> Node2D (counter-scaled each frame)
 var _actor_display := {}  # actor -> heat-tinted base color from engine state
@@ -243,6 +248,8 @@ func _ready() -> void:
 	add_child(layer)
 	_bridge = $EngineBridge
 	_build_ui(layer)
+	get_viewport().size_changed.connect(_on_viewport_size_changed)
+	_on_viewport_size_changed()
 	_apply_state(_send({"type": "get_state"}))
 	if int(_get_setting("guide", "seen_version", 0)) < GUIDE_VERSION:
 		_show_guide()
@@ -515,33 +522,38 @@ func _mk_label(text: String) -> Label:
 
 
 func _make_theme() -> Theme:
+	# Density tokens (single place): font 13, quiet gold borders at
+	# about half alpha, slim button padding. End Turn keeps the only
+	# strong gold accent (its own override in _build_ui).
 	var theme := Theme.new()
+	var gold_quiet := Color(0.72, 0.58, 0.28, 0.5)
 	var panel_bg := StyleBoxFlat.new()
 	panel_bg.bg_color = Color(0.09, 0.07, 0.05, 0.94)
-	panel_bg.border_color = Color(0.72, 0.58, 0.28, 1.0)
+	panel_bg.border_color = gold_quiet
 	panel_bg.set_border_width_all(1)
 	panel_bg.set_corner_radius_all(6)
 	theme.set_stylebox("panel", "PanelContainer", panel_bg)
+	theme.set_stylebox("panel", "TabContainer", panel_bg)
 	for state in ["normal", "hover", "pressed", "focus"]:
 		var btn := StyleBoxFlat.new()
 		btn.bg_color = Color(0.16, 0.12, 0.08, 1.0) if state == "normal" else Color(0.24, 0.18, 0.11, 1.0)
-		btn.border_color = Color(0.72, 0.58, 0.28, 1.0)
+		btn.border_color = gold_quiet
 		btn.set_border_width_all(1)
 		btn.set_corner_radius_all(4)
 		btn.content_margin_left = 8
 		btn.content_margin_right = 8
-		btn.content_margin_top = 4
-		btn.content_margin_bottom = 4
+		btn.content_margin_top = 2
+		btn.content_margin_bottom = 2
 		theme.set_stylebox(state, "Button", btn)
 		theme.set_stylebox(state, "OptionButton", btn)
 	theme.set_color("font_color", "Label", Color(0.92, 0.90, 0.85))
 	theme.set_color("font_color", "Button", Color(0.95, 0.92, 0.85))
 	theme.set_color("font_color", "OptionButton", Color(0.95, 0.92, 0.85))
 	theme.set_color("font_color", "CheckBox", Color(0.92, 0.90, 0.85))
-	theme.set_font_size("font_size", "Label", 14)
-	theme.set_font_size("font_size", "Button", 14)
-	theme.set_font_size("font_size", "OptionButton", 14)
-	theme.set_font_size("font_size", "CheckBox", 14)
+	theme.set_font_size("font_size", "Label", 13)
+	theme.set_font_size("font_size", "Button", 13)
+	theme.set_font_size("font_size", "OptionButton", 13)
+	theme.set_font_size("font_size", "CheckBox", 13)
 	return theme
 
 
@@ -557,9 +569,9 @@ func _margin_panel(layer: CanvasLayer, min_width: float) -> Array:
 	panel.custom_minimum_size = Vector2(min_width, 0)
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 10)
+		margin.add_theme_constant_override("margin_" + side, 6)
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 6)
+	vbox.add_theme_constant_override("separation", 3)
 	margin.add_child(vbox)
 	panel.add_child(margin)
 	layer.add_child(panel)
@@ -577,21 +589,72 @@ func _anchor_panel(panel: PanelContainer, preset: Control.LayoutPreset,
 	panel.reset_size()
 
 
+## One compact row: small fixed label plus an expanding control.
+func _field_row(parent: Container, text: String, control: Control) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	var label := _mk_label(text)
+	label.custom_minimum_size = Vector2(52, 0)
+	row.add_child(label)
+	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(control)
+	parent.add_child(row)
+	return row
+
+
 func _build_ui(layer: CanvasLayer) -> void:
 	_theme = _make_theme()
 
 	var top_data := _margin_panel(layer, 0)
 	var top_panel := top_data[0] as PanelContainer
 	top_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_panel.offset_bottom = 54
+	top_panel.offset_left = 0
+	top_panel.offset_top = 0
+	top_panel.offset_right = 0
+	top_panel.offset_bottom = 34
+	var top_style := StyleBoxFlat.new()
+	top_style.bg_color = Color(0.09, 0.07, 0.05, 0.94)
+	top_panel.add_theme_stylebox_override("panel", top_style)
+	var top_margin := top_panel.get_child(0) as MarginContainer
+	top_margin.add_theme_constant_override("margin_top", 3)
+	top_margin.add_theme_constant_override("margin_bottom", 3)
 	var top_hbox := HBoxContainer.new()
 	top_hbox.add_theme_constant_override("separation", 8)
 	(top_panel.get_child(0).get_child(0) as Container).add_child(top_hbox)
-	var title := _mk_label("RETAILIATE - trade war")
+	var title := _mk_label("RETAILIATE")
 	top_hbox.add_child(title)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_hbox.add_child(spacer)
+	# Rarely-changed controls live on the slim top bar instead of
+	# taking permanent rows in the decision panel.
+	_difficulty_opt = OptionButton.new()
+	_themed(_difficulty_opt)
+	for d in DIFFICULTIES:
+		_difficulty_opt.add_item(String(DIFFICULTY_LABELS[d]).split(" - ")[0])
+	var saved_difficulty := String(_get_setting("gameplay", "difficulty", "normal"))
+	var diff_idx := DIFFICULTIES.find(saved_difficulty)
+	_difficulty_opt.select(diff_idx if diff_idx >= 0 else 1)
+	_difficulty_opt.item_selected.connect(_on_difficulty_changed)
+	top_hbox.add_child(_difficulty_opt)
+	_spectator_check = CheckBox.new()
+	_themed(_spectator_check)
+	_spectator_check.text = "Spectator"
+	_spectator_check.tooltip_text = "Spectator mode (AI vs AI) - classical roster only in v1; disables difficulty"
+	_spectator_check.button_pressed = bool(_get_setting("gameplay", "spectator", false))
+	_spectator_check.toggled.connect(_on_spectator_toggled)
+	top_hbox.add_child(_spectator_check)
+	_difficulty_opt.disabled = _spectator_check.button_pressed
+	_update_difficulty_tooltip()
+	var top_reset_btn := Button.new()
+	_themed(top_reset_btn)
+	top_reset_btn.text = "Reset"
+	top_reset_btn.tooltip_text = "Restart the game from turn 1 (asks first unless disabled in Settings)"
+	top_reset_btn.pressed.connect(_on_reset_pressed)
+	top_reset_btn.add_theme_color_override("font_color", Color(0.95, 0.55, 0.45))
+	top_hbox.add_child(top_reset_btn)
+	_status_label = _mk_label("Waiting for engine...")
+	_status_label.clip_text = true
+	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status_label.tooltip_text = "Waiting for engine..."
+	top_hbox.add_child(_status_label)
 	var help_btn := Button.new()
 	_themed(help_btn)
 	help_btn.text = "Help (H)"
@@ -601,39 +664,38 @@ func _build_ui(layer: CanvasLayer) -> void:
 	var settings_btn := Button.new()
 	_themed(settings_btn)
 	settings_btn.text = "Settings"
-	settings_btn.tooltip_text = "Camera, difficulty default, display and assistance settings"
+	settings_btn.tooltip_text = "Camera, display, gameplay and assistance settings"
 	settings_btn.pressed.connect(func() -> void:
 		_sync_settings_panel()
 		if _settings_panel != null:
 			_settings_panel.visible = not _settings_panel.visible)
 	top_hbox.add_child(settings_btn)
 
-	var panel_data := _margin_panel(layer, 252)
+	var panel_data := _margin_panel(layer, 230)
 	var panel := panel_data[0] as PanelContainer
 	var vbox := panel_data[1] as VBoxContainer
 
-	vbox.add_child(_mk_label("Decision panel (M2 engine)"))
-	vbox.add_child(_mk_label("You control:"))
 	_you_opt = OptionButton.new()
+	_themed(_you_opt)
 	for a in _actors:
-		_you_opt.add_item("%s - %s" % [a, ACTOR_NAMES.get(a, a)])
+		_you_opt.add_item(String(a))
+		_you_opt.set_item_tooltip(_you_opt.item_count - 1, "%s (%s)" % [String(ACTOR_NAMES.get(a, a)), String(a)])
 	_you_opt.item_selected.connect(_on_you_changed)
-	_you_opt.tooltip_text = "Actor you control this game"
-	vbox.add_child(_you_opt)
+	_you_opt.tooltip_text = "Actor you control this game (full names in the dropdown list)"
+	_field_row(vbox, "You", _you_opt)
 
-	vbox.add_child(_mk_label("Partner:"))
 	_partner_opt = OptionButton.new()
+	_themed(_partner_opt)
 	_rebuild_partner_options()
 	_partner_opt.tooltip_text = "Actor your tariff targets - or click that actor on the map"
-	vbox.add_child(_partner_opt)
+	_field_row(vbox, "Partner", _partner_opt)
 
-	vbox.add_child(_mk_label("Sector:"))
 	_sector_opt = OptionButton.new()
+	_themed(_sector_opt)
 	_rebuild_sector_options()
 	_sector_opt.tooltip_text = "Trade sector the tariff applies to"
-	vbox.add_child(_sector_opt)
+	_field_row(vbox, "Sector", _sector_opt)
 
-	vbox.add_child(_mk_label("Tariff level:"))
 	_tariff_slider = HSlider.new()
 	_tariff_slider.min_value = 0.0
 	_tariff_slider.max_value = 1.0
@@ -641,9 +703,17 @@ func _build_ui(layer: CanvasLayer) -> void:
 	_tariff_slider.value = 0.1
 	_tariff_slider.value_changed.connect(_on_tariff_value_changed)
 	_tariff_slider.tooltip_text = "Tariff level for the selected partner and sector"
-	vbox.add_child(_tariff_slider)
 	_tariff_value_label = _mk_label("10%")
-	vbox.add_child(_tariff_value_label)
+	_tariff_value_label.custom_minimum_size = Vector2(36, 0)
+	var tariff_row := HBoxContainer.new()
+	tariff_row.add_theme_constant_override("separation", 6)
+	var tariff_label := _mk_label("Tariff")
+	tariff_label.custom_minimum_size = Vector2(52, 0)
+	tariff_row.add_child(tariff_label)
+	_tariff_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tariff_row.add_child(_tariff_slider)
+	tariff_row.add_child(_tariff_value_label)
+	vbox.add_child(tariff_row)
 
 	var set_btn := Button.new()
 	_themed(set_btn)
@@ -663,75 +733,55 @@ func _build_ui(layer: CanvasLayer) -> void:
 	end_style.set_corner_radius_all(4)
 	end_style.content_margin_left = 8
 	end_style.content_margin_right = 8
-	end_style.content_margin_top = 5
-	end_style.content_margin_bottom = 5
+	end_style.content_margin_top = 2
+	end_style.content_margin_bottom = 2
 	end_btn.add_theme_stylebox_override("normal", end_style)
 	vbox.add_child(end_btn)
-	var reset_btn := Button.new()
-	_themed(reset_btn)
-	reset_btn.text = "Reset game"
-	reset_btn.tooltip_text = "Restart the game from turn 1 (asks first unless disabled in Settings)"
-	reset_btn.pressed.connect(_on_reset_pressed)
-	reset_btn.add_theme_color_override("font_color", Color(0.95, 0.55, 0.45))
-	vbox.add_child(reset_btn)
 
-	vbox.add_child(_mk_label("Difficulty:"))
-	_difficulty_opt = OptionButton.new()
-	for d in DIFFICULTIES:
-		_difficulty_opt.add_item(String(DIFFICULTY_LABELS[d]).split(" - ")[0])
-	var saved_difficulty := String(_get_setting("gameplay", "difficulty", "normal"))
-	var diff_idx := DIFFICULTIES.find(saved_difficulty)
-	_difficulty_opt.select(diff_idx if diff_idx >= 0 else 1)
-	_difficulty_opt.tooltip_text = "Opponent strength - applies from your next End Turn"
-	_difficulty_opt.item_selected.connect(_on_difficulty_changed)
-	vbox.add_child(_difficulty_opt)
-	_difficulty_desc = _mk_label(DIFFICULTY_LABELS.get(_difficulty(), ""))
-	_difficulty_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_difficulty_desc.custom_minimum_size = Vector2(232, 0)
-	vbox.add_child(_difficulty_desc)
-	_spectator_check = CheckBox.new()
-	_themed(_spectator_check)
-	_spectator_check.text = "Spectator mode (AI vs AI)"
-	_spectator_check.tooltip_text = "Watch the AI play itself - classical roster only in v1"
-	_spectator_check.button_pressed = bool(_get_setting("gameplay", "spectator", false))
-	_spectator_check.toggled.connect(_on_spectator_toggled)
-	vbox.add_child(_spectator_check)
-	_difficulty_opt.disabled = _spectator_check.button_pressed
-	if _spectator_check.button_pressed:
-		_difficulty_desc.text = "Spectator uses the classical roster (v1)."
-
-	_status_label = _mk_label("Waiting for engine...")
-	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status_label.custom_minimum_size = Vector2(232, 0)
-	vbox.add_child(_status_label)
-
-	var metrics_data := _margin_panel(layer, 280)
-	var metrics_panel := metrics_data[0] as PanelContainer
+	var metrics_data := _margin_panel(layer, 230)
+	_metrics_panel = metrics_data[0] as PanelContainer
 	var m_vbox := metrics_data[1] as VBoxContainer
-	m_vbox.add_theme_constant_override("separation", 4)
-	m_vbox.add_child(_mk_label("Metrics"))
-	m_vbox.add_child(_mk_label("Heat tint = your tariffs vs each actor."))
+	var metrics_tabs := TabContainer.new()
+	_themed(metrics_tabs)
+	metrics_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	m_vbox.add_child(metrics_tabs)
+
+	var metrics_tab := VBoxContainer.new()
+	metrics_tab.name = "Metrics"
+	metrics_tab.add_theme_constant_override("separation", 3)
 	for a in _actors:
 		var row := _mk_label(String(a))
+		row.clip_text = true
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.tooltip_text = "Heat tint = your tariffs vs each actor."
 		_metric_labels[a] = row
-		m_vbox.add_child(row)
+		metrics_tab.add_child(row)
+	metrics_tabs.add_child(metrics_tab)
 
-	m_vbox.add_child(_mk_label("Tariff heat matrix (selected sector):"))
+	var heat_tab := VBoxContainer.new()
+	heat_tab.name = "Heat"
 	_heat_label = _mk_label("")
 	_heat_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	m_vbox.add_child(_heat_label)
+	_heat_label.tooltip_text = "Tariff heat matrix (selected sector). Heat tint = your tariffs vs each actor."
+	heat_tab.add_child(_heat_label)
+	metrics_tabs.add_child(heat_tab)
+
+	var wire_tab := VBoxContainer.new()
+	wire_tab.name = "Wire"
+	wire_tab.add_theme_constant_override("separation", 3)
 	_advisor_heading = _mk_label("Advisor:")
-	m_vbox.add_child(_advisor_heading)
+	wire_tab.add_child(_advisor_heading)
 	_advisor_label = _mk_label("")
 	_advisor_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_advisor_label.custom_minimum_size = Vector2(260, 0)
-	m_vbox.add_child(_advisor_label)
+	_advisor_label.custom_minimum_size = Vector2(200, 0)
+	wire_tab.add_child(_advisor_label)
 	_news_heading = _mk_label("News:")
-	m_vbox.add_child(_news_heading)
+	wire_tab.add_child(_news_heading)
 	_news_label = _mk_label("")
 	_news_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_news_label.custom_minimum_size = Vector2(260, 0)
-	m_vbox.add_child(_news_label)
+	_news_label.custom_minimum_size = Vector2(200, 0)
+	wire_tab.add_child(_news_label)
+	metrics_tabs.add_child(wire_tab)
 
 	_info_label = _mk_label("")
 	_info_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -746,7 +796,7 @@ func _build_ui(layer: CanvasLayer) -> void:
 	_tooltip.visible = false
 	var tip_bg := StyleBoxFlat.new()
 	tip_bg.bg_color = Color(0.07, 0.06, 0.04, 0.92)
-	tip_bg.border_color = Color(0.72, 0.58, 0.28, 1.0)
+	tip_bg.border_color = Color(0.72, 0.58, 0.28, 0.5)
 	tip_bg.set_border_width_all(1)
 	tip_bg.set_corner_radius_all(4)
 	tip_bg.content_margin_left = 6
@@ -768,8 +818,8 @@ func _build_ui(layer: CanvasLayer) -> void:
 	_build_help_panel(layer)
 	_apply_advisor_visibility()
 	_apply_opponent_selection()
-	_anchor_panel(panel, Control.PRESET_TOP_LEFT, 12, 62, 12, 62)
-	_anchor_panel(metrics_panel, Control.PRESET_TOP_RIGHT, -292, 62, -12, 62)
+	_anchor_panel(panel, Control.PRESET_TOP_LEFT, 12, 40, 12, 40)
+	_anchor_panel(_metrics_panel, Control.PRESET_TOP_RIGHT, -242, 40, -12, 40)
 	_refresh_info()
 
 
@@ -778,7 +828,7 @@ func _slider_row(parent: Container, text: String, min_v: float, max_v: float,
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	var label := _mk_label(text)
-	label.custom_minimum_size = Vector2(150, 0)
+	label.custom_minimum_size = Vector2(105, 0)
 	row.add_child(label)
 	var slider := HSlider.new()
 	slider.min_value = min_v
@@ -808,15 +858,13 @@ func _build_settings_panel(layer: CanvasLayer) -> void:
 	var vbox := data[1] as VBoxContainer
 	_settings_panel.visible = false
 	vbox.add_child(_mk_label("Settings (saved automatically)"))
+	vbox.add_child(_mk_label("Camera"))
 	_set_pan_slider = _slider_row(vbox, "Pan speed", 0.2, 2.5, 0.1,
 		float(_get_setting("camera", "pan_speed", 1.0)), "Keyboard and edge pan speed")
 	_set_pan_slider.value_changed.connect(_on_set_pan_speed)
 	_set_zoom_slider = _slider_row(vbox, "Zoom speed", 0.2, 2.5, 0.1,
 		float(_get_setting("camera", "zoom_speed", 1.0)), "Wheel zoom step and + / - zoom rate")
 	_set_zoom_slider.value_changed.connect(_on_set_zoom_speed)
-	_set_ui_scale_slider = _slider_row(vbox, "UI scale", 0.8, 1.6, 0.05,
-		float(_get_setting("display", "ui_scale", 1.0)), "Scales the whole interface text and panels")
-	_set_ui_scale_slider.value_changed.connect(_on_set_ui_scale)
 	_set_smoothing_check = _check_row(vbox, "Smooth camera motion",
 		bool(_get_setting("camera", "smoothing", true)), "Ease pan/zoom instead of snapping (off = reduce motion)")
 	_set_smoothing_check.toggled.connect(func(pressed: bool) -> void:
@@ -825,25 +873,38 @@ func _build_settings_panel(layer: CanvasLayer) -> void:
 		bool(_get_setting("camera", "edge_pan", false)), "Pan when the cursor touches a screen edge")
 	_set_edge_pan_check.toggled.connect(func(pressed: bool) -> void:
 		_set_setting("camera", "edge_pan", pressed))
-	vbox.add_child(_mk_label("Default difficulty (applies next turn):"))
-	_set_difficulty_opt = OptionButton.new()
-	for d in DIFFICULTIES:
-		_set_difficulty_opt.add_item(String(DIFFICULTY_LABELS[d]).split(" - ")[0])
-	var diff_idx := DIFFICULTIES.find(String(_get_setting("gameplay", "difficulty", "normal")))
-	_set_difficulty_opt.select(diff_idx if diff_idx >= 0 else 1)
-	_set_difficulty_opt.tooltip_text = "Starting difficulty for new turns"
-	_set_difficulty_opt.item_selected.connect(func(index: int) -> void:
-		_set_setting("gameplay", "difficulty", String(DIFFICULTIES[clampi(index, 0, DIFFICULTIES.size() - 1)])))
-	vbox.add_child(_set_difficulty_opt)
+	vbox.add_child(_mk_label("Display"))
+	_set_ui_scale_slider = _slider_row(vbox, "UI scale", 0.8, 1.6, 0.05,
+		float(_get_setting("display", "ui_scale", 1.0)), "Scales the whole interface text and panels")
+	_set_ui_scale_slider.value_changed.connect(_on_set_ui_scale)
+	_set_window_mode_opt = OptionButton.new()
+	_themed(_set_window_mode_opt)
+	for mode in WINDOW_MODES:
+		_set_window_mode_opt.add_item(String(WINDOW_MODE_LABELS[mode]))
+	var mode_idx := WINDOW_MODES.find(String(_get_setting("display", "window_mode", "borderless")))
+	_set_window_mode_opt.select(mode_idx if mode_idx >= 0 else 1)
+	_set_window_mode_opt.tooltip_text = "Borderless fullscreen fills your screen without exclusive mode switching; applies immediately and is saved"
+	_set_window_mode_opt.item_selected.connect(func(index: int) -> void:
+		_set_setting("display", "window_mode", String(WINDOW_MODES[clampi(index, 0, WINDOW_MODES.size() - 1)])))
+	var window_row := HBoxContainer.new()
+	window_row.add_theme_constant_override("separation", 8)
+	var window_label := _mk_label("Window mode")
+	window_label.custom_minimum_size = Vector2(105, 0)
+	window_row.add_child(window_label)
+	_set_window_mode_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	window_row.add_child(_set_window_mode_opt)
+	vbox.add_child(window_row)
+	vbox.add_child(_mk_label("Gameplay"))
+	_set_confirm_reset_check = _check_row(vbox, "Confirm before resetting the game",
+		bool(_get_setting("gameplay", "confirm_reset", true)), "Ask before discarding the current game")
+	_set_confirm_reset_check.toggled.connect(func(pressed: bool) -> void:
+		_set_setting("gameplay", "confirm_reset", pressed))
+	vbox.add_child(_mk_label("Assistance"))
 	_set_advisor_check = _check_row(vbox, "Advisor hints and news",
 		bool(_get_setting("assistance", "advisor_hints", true)),
 		"Assistance only - hiding hints does not change AI strength")
 	_set_advisor_check.toggled.connect(func(pressed: bool) -> void:
 		_set_setting("assistance", "advisor_hints", pressed))
-	_set_confirm_reset_check = _check_row(vbox, "Confirm before resetting the game",
-		bool(_get_setting("gameplay", "confirm_reset", true)), "Ask before discarding the current game")
-	_set_confirm_reset_check.toggled.connect(func(pressed: bool) -> void:
-		_set_setting("gameplay", "confirm_reset", pressed))
 	var reset_btn := Button.new()
 	_themed(reset_btn)
 	reset_btn.text = "Reset all settings to defaults"
@@ -886,25 +947,26 @@ func _sync_settings_panel() -> void:
 		_set_advisor_check.set_pressed_no_signal(bool(_get_setting("assistance", "advisor_hints", true)))
 	if _set_confirm_reset_check != null:
 		_set_confirm_reset_check.set_pressed_no_signal(bool(_get_setting("gameplay", "confirm_reset", true)))
-	if _set_difficulty_opt != null:
-		var idx := DIFFICULTIES.find(String(_get_setting("gameplay", "difficulty", "normal")))
-		_set_difficulty_opt.select(idx if idx >= 0 else 1)
+	if _set_window_mode_opt != null:
+		var idx := WINDOW_MODES.find(String(_get_setting("display", "window_mode", "borderless")))
+		_set_window_mode_opt.select(idx if idx >= 0 else 1)
 
 
 func _build_help_panel(layer: CanvasLayer) -> void:
-	var data := _margin_panel(layer, 540)
+	var data := _margin_panel(layer, 440)
 	_help_panel = data[0] as PanelContainer
 	var vbox := data[1] as VBoxContainer
 	_help_panel.visible = false
 	vbox.add_child(_mk_label("Getting started"))
-	var body := _mk_label("1. Choose who you control, a Partner, and a Sector.\n2. Set the tariff level, then \"Set tariff (queued)\".\n3. Press \"End turn\" (Enter) - the AI actors react; read Advisor, News and Metrics for the result.\n\nClicking an actor on the map selects the whole bloc and sets it as Partner. The European Union is one bloc: click any member country (Germany, France, ...) to select all of it at once.\n\nDrag to pan, wheel to zoom. Hovering a region shows its name and actor.")
+	var body := _mk_label("1. Pick You, Partner, and Sector.\n2. Set the tariff, press \"Set tariff (queued)\", then \"End turn\" (Enter).\n\nClicking an actor selects its whole bloc (EU = all 27 members) and sets it as Partner. Drag to pan, wheel to zoom.")
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.custom_minimum_size = Vector2(500, 0)
+	body.custom_minimum_size = Vector2(400, 0)
 	vbox.add_child(body)
-	_help_controls_label = _mk_label("")
-	_help_controls_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_help_controls_label.custom_minimum_size = Vector2(500, 0)
-	vbox.add_child(_help_controls_label)
+	_help_controls_grid = GridContainer.new()
+	_help_controls_grid.columns = 2
+	_help_controls_grid.add_theme_constant_override("h_separation", 12)
+	_help_controls_grid.add_theme_constant_override("v_separation", 3)
+	vbox.add_child(_help_controls_grid)
 	_guide_dont_show = _check_row(vbox, "Don't show this again", false, "Hide this guide on the next launches")
 	var close_btn := Button.new()
 	_themed(close_btn)
@@ -912,19 +974,30 @@ func _build_help_panel(layer: CanvasLayer) -> void:
 	close_btn.tooltip_text = "Close this guide (Esc)"
 	close_btn.pressed.connect(_on_guide_closed)
 	vbox.add_child(close_btn)
-	_anchor_panel(_help_panel, Control.PRESET_CENTER, -280, -220, 280, 220)
+	_anchor_panel(_help_panel, Control.PRESET_CENTER, -220, -200, 220, 200)
 
 
 func _show_guide() -> void:
 	if _help_panel == null:
 		return
-	if _help_controls_label != null:
+	if _help_controls_grid != null:
+		for child in _help_controls_grid.get_children():
+			_help_controls_grid.remove_child(child)
+			child.free()
 		var lines: Array = [
-			"Mouse: drag pan (left/right/middle) - wheel zoom - click select actor",
+			"Drag pan, wheel zoom, click select: Mouse",
 		]
 		if _settings != null and _settings.has_method("controls_lines"):
 			lines.append_array(_settings.controls_lines())
-		_help_controls_label.text = "Controls:\n" + "\n".join(PackedStringArray(lines))
+		_help_controls_grid.add_child(_mk_label("Keys"))
+		_help_controls_grid.add_child(_mk_label("Action"))
+		for line in lines:
+			var text := String(line)
+			var cut := text.find(": ")
+			var action := text if cut < 0 else text.left(cut)
+			var keys := "" if cut < 0 else text.substr(cut + 2)
+			_help_controls_grid.add_child(_mk_label(keys if keys != "" else "-"))
+			_help_controls_grid.add_child(_mk_label(action))
 	_help_panel.visible = true
 
 
@@ -978,7 +1051,8 @@ func _rebuild_partner_options() -> void:
 	for a in _actors:
 		if a == _you():
 			continue
-		_partner_opt.add_item("%s - %s" % [a, ACTOR_NAMES.get(a, a)])
+		_partner_opt.add_item(String(a))
+		_partner_opt.set_item_tooltip(idx, "%s (%s)" % [String(ACTOR_NAMES.get(a, a)), String(a)])
 		if a == prev:
 			sel = idx
 		idx += 1
@@ -988,17 +1062,18 @@ func _rebuild_partner_options() -> void:
 func _rebuild_sector_options() -> void:
 	if _sector_opt == null:
 		return
-	var prev := ""
+	# Items show display names only (keeps the 230px panel width);
+	# the sector code stays in the item tooltip. Selection is kept
+	# by index because the list is rebuilt in _sectors order.
+	var prev_idx := 0
 	if _sector_opt.item_count > 0 and _sector_opt.selected >= 0:
-		prev = _sector_opt.get_item_text(_sector_opt.selected).split(" - ")[0]
+		prev_idx = _sector_opt.selected
 	_sector_opt.clear()
-	var sel := 0
 	for i in _sectors.size():
 		var s: String = _sectors[i]
-		_sector_opt.add_item("%s - %s" % [s, SECTOR_NAMES.get(s, s)])
-		if s == prev:
-			sel = i
-	_sector_opt.select(sel)
+		_sector_opt.add_item(String(SECTOR_NAMES.get(s, s)))
+		_sector_opt.set_item_tooltip(i, "%s (%s)" % [String(SECTOR_NAMES.get(s, s)), s])
+	_sector_opt.select(clampi(prev_idx, 0, maxi(0, _sectors.size() - 1)))
 
 
 func _set_status(text: String) -> void:
@@ -1007,7 +1082,10 @@ func _set_status(text: String) -> void:
 	var prefix := ""
 	if not _state.is_empty():
 		prefix = "Turn %d\n" % int(_state.get("turn", 1))
-	_status_label.text = prefix + text
+	var full := prefix + text
+	# One clipped line on the top bar; the full text lives in the tooltip.
+	_status_label.text = full.strip_edges().replace("\n", " - ")
+	_status_label.tooltip_text = full.strip_edges() if full.strip_edges() != "" else full
 
 
 func _send(payload: Dictionary) -> Dictionary:
@@ -1202,10 +1280,20 @@ func _apply_opponent_selection() -> void:
 	_bridge.set("learned_checkpoint", LEARNED_CHECKPOINT if difficulty == "hard" else "")
 
 
+func _update_difficulty_tooltip() -> void:
+	# The always-visible description was deleted; its text now lives
+	# only in this tooltip, kept in sync with the selection.
+	if _difficulty_opt == null:
+		return
+	if _spectator_check != null and _spectator_check.button_pressed:
+		_difficulty_opt.tooltip_text = "Spectator uses the classical roster (v1). Difficulty disabled."
+	else:
+		_difficulty_opt.tooltip_text = "%s Applies from your next End Turn." % String(DIFFICULTY_LABELS.get(_difficulty(), ""))
+
+
 func _on_difficulty_changed(index: int) -> void:
 	var difficulty := String(DIFFICULTIES[clampi(index, 0, DIFFICULTIES.size() - 1)])
-	if _difficulty_desc != null:
-		_difficulty_desc.text = DIFFICULTY_LABELS.get(difficulty, "")
+	_update_difficulty_tooltip()
 	_set_setting("gameplay", "difficulty", difficulty)
 	_apply_opponent_selection()
 
@@ -1214,11 +1302,7 @@ func _on_spectator_toggled(pressed: bool) -> void:
 	_set_setting("gameplay", "spectator", pressed)
 	if _difficulty_opt != null:
 		_difficulty_opt.disabled = pressed
-	if _difficulty_desc != null:
-		if pressed:
-			_difficulty_desc.text = "Spectator uses the classical roster (v1)."
-		else:
-			_difficulty_desc.text = DIFFICULTY_LABELS.get(_difficulty(), "")
+	_update_difficulty_tooltip()
 	_apply_opponent_selection()
 
 
@@ -1231,14 +1315,22 @@ func _on_setting_changed(section: String, key: String, _value: Variant) -> void:
 		var idx := DIFFICULTIES.find(String(_value))
 		if idx >= 0 and _difficulty_opt.selected != idx:
 			_difficulty_opt.select(idx)
-			if _difficulty_desc != null and not (_spectator_check != null and _spectator_check.button_pressed):
-				_difficulty_desc.text = DIFFICULTY_LABELS.get(String(_value), "")
+			_update_difficulty_tooltip()
 		_apply_opponent_selection()
 	elif section == "gameplay" and key == "spectator" and _spectator_check != null:
 		if _spectator_check.button_pressed != bool(_value):
 			_spectator_check.set_pressed_no_signal(bool(_value))
 			_on_spectator_toggled(bool(_value))
 	_sync_settings_panel()
+
+
+func _on_viewport_size_changed() -> void:
+	# Below about 1150px wide the metrics panel starts hidden so the
+	# map stays usable at the 960x540 minimum window size. Resizing
+	# only toggles this panel; it never moves the camera (the camera
+	# refits only on an explicit reset-view press).
+	if _metrics_panel != null:
+		_metrics_panel.visible = get_viewport_rect().size.x >= 1150.0
 
 
 func _apply_advisor_visibility() -> void:
