@@ -12,7 +12,19 @@ const STATE_PATH := "res://engine_bridge/state.json"
 const ENGINE_SCRIPT := "res://../src/tradewar/engine/multi_country.py"
 
 
+## Optional M6 opponent wiring: set before a request to seat the
+## learned core (checkpoint path relative to repo root) or a named
+## classical core for every AI actor. Empty = classical roster.
+var opponent_core := ""
+var learned_checkpoint := ""
+
+
 func request(payload: Dictionary) -> Dictionary:
+	if opponent_core != "":
+		payload = payload.duplicate()
+		payload["opponent_core"] = opponent_core
+		if learned_checkpoint != "":
+			payload["learned_checkpoint"] = learned_checkpoint
 	var file := FileAccess.open(REQUEST_PATH, FileAccess.WRITE)
 	if file == null:
 		push_error("EngineBridge: cannot write request file")

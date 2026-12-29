@@ -85,6 +85,25 @@ max-tariff degenerate baseline scores -0.526 under the frozen reward
 weights in `docs/parameters.md` section 1. Full numbers in
 `models/m4_report2.json` (gitignored).
 
+M5 implementation (2026-12-28): the small league lives in
+`src/tradewar/training/league.py` - population of the 5 classical
+cores plus local M4 checkpoints (contract: registry entries only),
+paired-seed focal matches (A focal vs B uniform and swapped), Elo
+ratings, a behavior dashboard (focal reward, world trade index,
+mean tariff, action-type counts, escalation turns), and a
+best-response exploiter check against each frozen member (a PPO
+exploiter against frozen opponents remains a follow-up, since the
+self-play PPO loop shares parameters). Full run (seeds 0-1, 20
+turns, report in `models/m5_league_report.json`, gitignored):
+classical_dove 1561, m4_ppo_long2 1533, opportunist 1528,
+tit_for_tat 1500, m4_bc 1496, utility 1467, hawk 1415. Brittle
+under the 0.05-margin best-response check: hawk, utility, m4_bc.
+Hard/Expert preset: m4_ppo_long2 (highest-Elo learned member
+passing the check; rule in `docs/questions.md` section 9.5),
+recorded in `configs/agents/classical_roster.json`. Ablation
+harness inputs (component swaps) remain future work; evaluation
+through the league seat machinery is the reusable seam.
+
 ## 2. Benchmark agents (validation only)
 
 For a two-country, one-sector version of the game, compute the optimal
@@ -140,8 +159,9 @@ These checks are referenced by `docs/selected.md`,
 2. Larger economies are hurt less by a bilateral war.
 3. Third countries gain from diversion.
 
-Which of these are hard pass/fail requirements vs advisory is an open
-item in `docs/questions.md`.
+Ruled 2026-12-28 (`docs/questions.md` section 6.4): hard pass/fail
+in the controlled cases that isolate them (`tests/balance/`),
+advisory in full-game tournament play.
 
 ## 4. Training-time modularity
 

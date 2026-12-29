@@ -3,7 +3,9 @@
   "schema_version": 1,
   "difficulty_presets": {
     "easy": {"core": "dove"},
-    "normal": {"core": "utility"}
+    "normal": {"core": "utility"},
+    "hard": {"core": "learned", "checkpoint": "models/m4_ppo_long2.npz", "note": "Highest-Elo learned checkpoint passing the M5 exploiter check (models/m5_league_report.json; selection rule docs/questions.md 9.5). Requires set_policy before use."},
+    "expert": {"core": "learned", "checkpoint": "models/m4_ppo_long2.npz", "note": "Hard checkpoint with sandbox aggressiveness levers at top setting (docs/questions.md 9.5)."}
   },
   "composition": {
     "USA": {

@@ -6,6 +6,7 @@ requires-python = ">=3.11"
 dependencies = [
     "pyshp>=3.2", # pure-Python shapefile reader for the Natural Earth conversion/JSON-export scripts in data/natural-earth-spike/
     "jax[cpu]>=0.4.0", # M3 vectorized env (src/tradewar/envs/); exact version pinned in uv.lock
+    "polars>=2.2.0",
 ]
 
 [tool.uv]

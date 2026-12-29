@@ -1,0 +1,11 @@
+chapter_from,chapter_to,sector,note
+1,24,agri_food,HS chapters 1-24: live animals through prepared foodstuffs
+25,26,steel_metals,HS 25-26: salt/sulphur/ores and metal ores (materials proxy)
+27,27,energy,HS 27: mineral fuels and oils
+28,29,steel_metals,HS 28-29: inorganic/organic chemicals (materials proxy)
+30,71,services,HS 30-71 residual in goods data: pharmaceuticals through pearls/precious metals; BACI is goods-only so services flows are a residual placeholder pending services data (labelled simplification in docs/data.md)
+72,83,steel_metals,HS 72-83: iron and steel through articles of iron/steel
+84,85,electronics,HS 84-85: machinery/computers and electrical machinery
+86,89,services,HS 86-89 residual: vehicles/aircraft/ships in goods data (see 30-71 note)
+90,91,electronics,HS 90-91: optical/medical instruments and clocks
+92,97,services,HS 92-97 residual: instruments through art/antiques (see 30-71 note)

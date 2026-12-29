@@ -153,8 +153,10 @@ Owns: `docs/data.md`, `docs/selected.md`.
   HS-to-sector and ISIC-to-sector concordances, pinned and
   versioned (questions section 3.1; Mechanics, Derived baseline
   objects).
-- [ ] Pin the EU membership list at the baseline year for world
-  config (`selected.md`, EU handling rule).
+- [x] Pin the EU membership list at the baseline year for world
+  config (`selected.md`, EU handling rule). Pinned at M7 start
+  (2026-12-28): EU27 rows of `godot/maps/regions.csv`, baseline
+  2023 (docs/data.md, M7 pipeline implementation).
 - [ ] Normalization: unit, range, and scaling constant per country
   variable for the data dictionary (questions section 3.3).
 - [x] Country-size encoding so the size stylized-fact check can
@@ -168,9 +170,12 @@ Owns: `docs/data.md`, `docs/selected.md`.
 - [x] Recommendation: stylized numbers for v1 with real data at M7,
   vs real baseline data for v1 (questions section 3.2).
   Decided for M2 (2026-12-24): stylized numbers, real data at M7.
-- [ ] Provenance-log template (field list already canonical in
+- [x] Provenance-log template (field list already canonical in
   `data.md`, Preprocessing and provenance) and credits/attribution
   draft (BACI/CEPII, World Bank WDI and WITS/TRAINS, OECD).
+  Implemented at M7 (2026-12-28): `data/processed/provenance_log.csv`
+  written by `tools/fetch_data.py`; TRAINS credits join it once the
+  WITS confirmation lands.
 - [ ] Layer 1 per-actor profiles input for Person 3: GDP, openness,
   bilateral dependence, sector composition, imported-input shares
   (`selected.md`, From data to behaviour sketches).
@@ -250,8 +255,10 @@ Person 1 into `docs/parameters.md`.
   validation predicates in `docs/training.md` section 2, solver in
   `src/tradewar/benchmark/nash.py`. Learned-agent pass tolerance
   remains with the M4 training work.
-- [ ] Stylized-fact checks: which are hard pass/fail vs advisory
+- [x] Stylized-fact checks: which are hard pass/fail vs advisory
   (questions section 6.4; canonical list in training.md 3.1).
+  Ruled at M5 start (2026-12-28): hard in controlled cases
+  (`tests/balance/`), advisory in full-game play.
 - [x] Degenerate-strategy tests: prove max-tariffs-everywhere and
   do-nothing-forever are not optimal (questions section 6.2).
   Implemented at M4 in `src/tradewar/training/evaluate.py`: max-tariff
@@ -273,11 +280,16 @@ Person 1 into `docs/parameters.md`.
   BC and PPO implemented at M4 with checkpoint plus model-card
   save/load and the registered `learned` core; league and ablation
   harness remain M5.
-- [ ] Inference decision: in-process JAX only vs also ONNX export,
+- [x] Inference decision: in-process JAX only vs also ONNX export,
   with a benchmark-before-committing note (questions section 9.4).
-- [ ] Hard/Expert checkpoint selection criteria after league and
+  Decided at M6 start (2026-12-28): in-process JAX only for v1;
+  ONNX deferred until latency profiling breaks the budget.
+- [x] Hard/Expert checkpoint selection criteria after league and
   exploiter tests (questions section 9.5; difficulty in agent.md
-  section 5).
+  section 5). Criteria set at M5 start (2026-12-28): Hard is the
+  highest-Elo league checkpoint passing the exploiter check;
+  Expert is Hard plus top sandbox aggressiveness levers. Concrete
+  checkpoint names follow the M5 league run.
 
 Exit deliverable: library decision, Nash benchmark design,
 evaluation and tournament plan, reward-weight proposal.
@@ -303,16 +315,19 @@ Owns: `docs/components/visuals.md`, `docs/setting1.md`,
 - [x] Label approach spike: world-space counter-scaled vs
   screen-space reprojected, plus the small-region level-of-detail
   rule (questions section 8.3; visuals.md section 5).
-- [ ] Cinzel font packaging under the binary-file rule in
+- [x] Cinzel font packaging under the binary-file rule in
   `CONTRIBUTING.md`: committed vs fetched at setup vs system
   fallback (questions section 8.5; visuals.md section 8).
+  Decided at M6 start (2026-12-28): default-font fallback in v1;
+  Cinzel packaging deferred.
 - [x] Actor mapping entries for `regions.csv`: which real regions
   map to which engine actors, decided in world config data, not
   scene code (questions section 8.6; actor list in `selected.md`).
   Draft in `godot/maps/regions.csv` (EU27 at the 2023 candidate
   baseline, pending Person 2 pin).
-- [ ] Spectator mode scope: full league or classical agents only
-  (questions section 8.7).
+- [x] Spectator mode scope: full league or classical agents only
+  (questions section 8.7). Decided at M5 start (2026-12-28):
+  classical-only in v1.
 - [x] `README.md` draft: what the project is, doc map link to
   `docs/setting1.md`, stack link to `CONTRIBUTING.md`, how to read the
   docs. No restated detail.
@@ -436,6 +451,67 @@ Deferred past M4: small league, exploiter checks, and Hard/Expert
 preset selection (M5), Godot wiring of the learned core and ONNX
 decision (M6), deals/subsidies/disputes/blocs/shocks actions, real-data
 calibration (M7). Next milestone: M5.
+
+## Milestone M5 status (2026-12-28)
+
+Implemented: small league in `src/tradewar/training/league.py`
+(population of classical cores + M4 checkpoints as registry
+entries, paired-seed focal matches, Elo round-robin, behavior
+dashboard, best-response exploiter check) with report in
+`models/m5_league_report.json` (gitignored) and Hard/Expert
+presets (`m4_ppo_long2`) in `configs/agents/classical_roster.json`.
+Decisions taken at M5 start: deals/subsidies/disputes/blocs/shocks
+deferred post-v1 (schema v1 kept), stylized facts hard in
+controlled cases (`tests/balance/`) and advisory in full play,
+spectator mode classical-only in v1. Method and measured ranking
+in `docs/training.md` section 1 (M5 implementation).
+
+Deferred past M5: PPO-trained exploiter against frozen opponents,
+ablation harness runs, Godot wiring and ONNX decision (M6),
+real-data calibration (M7).
+
+## Milestone M6 status (2026-12-28)
+
+Implemented: learned core wired into the Godot bridge
+(`opponent_core`/`learned_checkpoint` payload fields,
+`engine/multi_country.py`); in-process JAX only for v1;
+templated advisor/news module (`src/tradewar/advisor/`); Godot
+decision panel opponent selector + spectator toggle, metrics
+panel heat readout and advisor/news labels; scenario presets in
+`configs/scenarios/` with engine-side win/lose checks
+(`src/tradewar/game/scenarios.py`); game save/load, replay, and
+what-if in `src/tradewar/game/controller.py`. Production transport
+stays the one-shot file protocol pending latency profiling.
+Verified headless: Godot 4.6.3 builds the map; unit tests in
+`tests/unit/test_m6_playable.py`.
+
+Deferred past M6: ONNX export, persistent-process transport,
+Cinzel packaging (default font in v1), full retrain/fine-tune on
+the calibrated baseline (M7 smoke only).
+
+## Milestone M7 status (2026-12-28)
+
+Implemented: Polars dependency; `tools/fetch_data.py` (real WDI
+2023 fetched; BACI_HS17_V202601 ZIP 2023 member filtered to
+7.8M modeled-actor rows), `tools/validate_baseline.py` (all checks
+pass on real data), `tools/build_baseline.py` producing
+`configs/world/real_world_2023.json` (WDI GDP/openness, BACI
+import shares/export mixes at baseline 2023, EU27 pinned);
+HS/ISIC concordance drafts in `data/concordances/`;
+`tools/sensitivity_sweep.py` Nash sensitivity over the published
+ranges (validation holds except pass-through >= 0.9); provenance
+log at `data/processed/provenance_log.csv`. Simplifications are
+labelled in `docs/data.md` (M7 pipeline implementation): EU
+openness includes intra-EU trade, services is the goods residual,
+output shares/lobbying/global elasticities still interim. A
+3-iteration PPO fine-tune smoke on the calibrated env runs
+(`models/m7_ppo_smoke.npz`, local only).
+
+Deferred past M7: TRAINS per-importer 2023 confirmation (needs
+WITS account), per-sector elasticities and imported-input shares
+at the sector lock, full retrain on the calibrated baseline
+before it replaces the stylized default, computed Layer 1 profiles
+replacing interim tiers in `selected.md`.
 
 ## Definition of done for this phase
 

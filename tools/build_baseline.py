@@ -1,0 +1,163 @@
+"""M7 baseline builder: WDI + BACI (+ concordance) -> versioned world config.
+
+Outputs configs/world/real_world_2023.json in the stylized schema
+(docs/components/game_mechanics.md shapes), superseding
+configs/world/stylized_world.json for the calibrated baseline once
+BACI flows are present. Derived from data:
+- gdp (bn USD) and openness (trade % GDP / 100) from WDI
+- import_shares and export_mix (incl. ROW) from BACI aggregated by
+  the HS chapter concordance (data/concordances/hs_chapter_to_sector.csv)
+Still interim (labelled in the output comment and docs/data.md):
+output_share and lobbying carry over from the stylized config until
+ICIO/output calibration, and global elasticities stay at the
+interim stylized values until the sector lock.
+
+Simplifications: EU openness uses the EUU aggregate (intra-EU trade
+included, inflating openness); services shares are the goods-data
+residual in the concordance; non-modeled reporters wash into ROW.
+"""
+import argparse
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import polars as pl
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT / "src"))
+
+_spec = importlib.util.spec_from_file_location(
+    "validate_baseline", REPO_ROOT / "tools" / "validate_baseline.py"
+)
+_validate = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_validate)
+BACI_CODES = _validate.BACI_CODES
+ACTORS = _validate.ACTORS
+
+
+def _actor_of(code):
+    return BACI_CODES.get(int(code), "ROW")
+
+
+def load_concordance(path):
+    frame = pl.read_csv(path)
+    mapping = {}
+    for row in frame.iter_rows(named=True):
+        for chapter in range(int(row["chapter_from"]), int(row["chapter_to"]) + 1):
+            mapping[chapter] = row["sector"]
+    return mapping
+
+
+def build_config(wdi_path, baci_path, concordance_path, stylized_path):
+    from tradewar.engine import multi_country
+
+    with open(stylized_path) as f:
+        stylized = json.load(f)
+    stylized_by_id = {c["id"]: c for c in stylized["countries"]}
+    sectors = multi_country.sector_ids(stylized)
+
+    wdi = pl.read_csv(wdi_path)
+    macro = {row["actor"]: row for row in wdi.iter_rows(named=True)}
+
+    chapter_to_sector = load_concordance(concordance_path)
+    # BACI columns (Readme.txt in the ZIP): t=year, i=exporter,
+    # j=importer, k=product, v=value.
+    baci = pl.read_csv(
+        baci_path, schema_overrides={"i": pl.Utf8, "j": pl.Utf8}
+    ).select(
+        pl.col("j").cast(pl.Int64).alias("importer_code"),
+        pl.col("i").cast(pl.Int64).alias("exporter_code"),
+        (pl.col("k").cast(pl.Int64) // 10000).alias("chapter"),
+        pl.col("v").cast(pl.Float64),
+    )
+    baci = baci.with_columns(
+        pl.col("importer_code").map_elements(
+            lambda c: BACI_CODES.get(c, "ROW"), return_dtype=pl.Utf8
+        ).alias("importer"),
+        pl.col("exporter_code").map_elements(
+            lambda c: BACI_CODES.get(c, "ROW"), return_dtype=pl.Utf8
+        ).alias("exporter"),
+        pl.col("chapter").map_elements(
+            lambda c: chapter_to_sector.get(c, "services"), return_dtype=pl.Utf8
+        ).alias("sector"),
+    ).filter(pl.col("importer") != pl.col("exporter"))
+
+    # import_shares[i][j]: share of i's imports sourced from j (incl. ROW)
+    totals = baci.group_by("importer").agg(pl.col("v").sum().alias("total"))
+    total_by_importer = dict(zip(totals["importer"].to_list(), totals["total"].to_list()))
+    by_pair = baci.group_by(["importer", "exporter"]).agg(pl.col("v").sum().alias("value"))
+    # export_mix[j][s]: sector share of j's exports (j incl. ROW)
+    exports = baci.group_by(["exporter", "sector"]).agg(pl.col("v").sum().alias("value"))
+    export_totals = exports.group_by("exporter").agg(pl.col("value").sum().alias("total"))
+    export_total_by = dict(zip(export_totals["exporter"].to_list(), export_totals["total"].to_list()))
+    mix = {}
+    for row in exports.iter_rows(named=True):
+        total = export_total_by.get(row["exporter"], 0.0)
+        mix.setdefault(row["exporter"], {s: 0.0 for s in sectors})
+        if total > 0:
+            mix[row["exporter"]][row["sector"]] = row["value"] / total
+
+    countries = []
+    for actor in ACTORS:
+        row = macro[actor]
+        shares = {partner: 0.0 for partner in ACTORS if partner != actor}
+        shares["ROW"] = 0.0
+        total = total_by_importer.get(actor, 0.0)
+        if total > 0:
+            for pair in by_pair.filter(pl.col("importer") == actor).iter_rows(named=True):
+                shares[pair["exporter"]] = pair["value"] / total
+        # Actors with no BACI flows in the input fall back to the
+        # stylized shares/mix (interim, labelled in the config comment).
+        if total <= 0:
+            shares = dict(stylized_by_id[actor]["import_shares"])
+        export_mix = mix.get(actor)
+        if not export_mix or sum(export_mix.values()) <= 0:
+            export_mix = dict(stylized_by_id[actor]["export_mix"])
+        countries.append({
+            "id": actor,
+            "name": stylized_by_id[actor]["name"],
+            "gdp": float(row["gdp_usd"]) / 1e9,
+            "openness": float(row["trade_pct_gdp"]) / 100.0,
+            "output_share": stylized_by_id[actor]["output_share"],
+            "export_mix": export_mix,
+            "lobbying": stylized_by_id[actor]["lobbying"],
+            "import_shares": shares,
+        })
+
+    cfg = {key: stylized[key] for key in stylized if key not in ("countries", "comment", "row_export_mix")}
+    cfg["comment"] = (
+        "M7 real-data world config (baseline 2023): GDP/openness from WDI, "
+        "import shares and export mixes from BACI via "
+        "data/concordances/hs_chapter_to_sector.csv (builder: "
+        "tools/build_baseline.py). Interim until sector-lock calibration: "
+        "output_share, lobbying, and global elasticity/pass-through values "
+        "carried over from stylized_world.json. EU openness is the EUU "
+        "aggregate (intra-EU trade included)."
+    )
+    row_mix = mix.get("ROW")
+    cfg["row_export_mix"] = row_mix if row_mix and sum(row_mix.values()) > 0 else dict(stylized["row_export_mix"])
+    cfg["countries"] = countries
+    multi_country.validate_config(cfg)
+    return cfg
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--wdi", default=str(REPO_ROOT / "data" / "raw" / "wdi_2023.csv"))
+    parser.add_argument("--baci", default=str(REPO_ROOT / "data" / "raw" / "baci_2023.csv"))
+    parser.add_argument("--concordance", default=str(REPO_ROOT / "data" / "concordances" / "hs_chapter_to_sector.csv"))
+    parser.add_argument("--stylized", default=str(REPO_ROOT / "configs" / "world" / "stylized_world.json"))
+    parser.add_argument("--out", default=str(REPO_ROOT / "configs" / "world" / "real_world_2023.json"))
+    args = parser.parse_args(argv)
+    if not Path(args.baci).exists():
+        parser.error(f"BACI file missing: {args.baci} (fetch with tools/fetch_data.py --baci-url)")
+    cfg = build_config(args.wdi, args.baci, args.concordance, args.stylized)
+    out = Path(args.out)
+    out.write_text(json.dumps(cfg, indent=2) + "\n")
+    print(f"wrote {out} ({len(cfg['countries'])} actors)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

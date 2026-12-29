@@ -250,7 +250,9 @@ Preprocessing rules:
 
 ## Baseline year lock proposal
 
-Status: proposal, pending cross-review. Not yet locked.
+Status: 2023 adopted for the M7 calibrated build (2026-12-28);
+TRAINS per-importer confirmation below remains open before an
+official lock.
 
 Proposed baseline year: 2023.
 
@@ -303,6 +305,49 @@ Decision rule:
 - An importer has MFN lines only in 2023: use MFN for its bilateral
   cells, flag the cell as `mfn_only`, and decide with Person 1 whether
   a documented stylized override is needed for the affected pairs.
+
+## M7 pipeline implementation (2026-12-28)
+
+Baseline year 2023 is used for the calibrated build below (TRAINS
+per-importer confirmation in the lock procedure above is still
+open; BACI/WDI 2023 are complete for all 8 actors). EU membership
+is pinned as the EU27 rows of `godot/maps/regions.csv`.
+
+Pipeline (Polars, `tools/`):
+
+1. `tools/fetch_data.py --wdi` fetches WDI GDP/trade-% (EU = EUU
+   aggregate) into `data/raw/wdi_2023.csv`; `--baci-url <CEPII ZIP>`
+   derives `data/raw/baci_2023.csv` (2023 member, rows touching a
+   modeled actor). Both append to `data/processed/provenance_log.csv`.
+   BACI column order is `t`=year, `i`=exporter, `j`=importer (ZIP
+   Readme), and BACI country codes are its own (USA 842, India 699;
+   mapping in `tools/validate_baseline.py`, from
+   `country_codes_V202601.csv`).
+2. `tools/validate_baseline.py` checks actor/year coverage,
+   non-negative values, HS chapter range, and concordance coverage.
+3. `tools/build_baseline.py` aggregates BACI by the HS chapter
+   concordance (`data/concordances/hs_chapter_to_sector.csv`) into
+   `configs/world/real_world_2023.json` (WDI GDP/openness, BACI
+   import shares and export mixes incl. ROW), validated against the
+   engine schema before writing.
+4. `tools/sensitivity_sweep.py` re-solves the Nash benchmark over
+   the ranges in `docs/parameters.md` section 5; finding at
+   2026-12-28: validation holds across the swept ranges except
+   pass-through 0.9-1.0, where the unilateral gain (and hence the
+   positive Nash tariffs) vanish - the terms-of-trade absorption
+   term goes to zero as pass-through approaches 1.
+
+Labelled simplifications in the calibrated config: EU openness is
+the EUU aggregate including intra-EU trade (inflated), while EU
+import shares are extra-EU only (intra-EU flows wash into the EU
+actor itself and are dropped); services sector shares are the
+goods-data residual of the concordance (BACI carries no services);
+`output_share`, lobbying, and the global elasticity/pass-through
+values are still the interim stylized ones pending the sector lock
+and ICIO calibration. A 3-iteration PPO fine-tune smoke on the
+calibrated env runs (`models/m7_ppo_smoke.npz`, local only); a full
+retrain is required before the calibrated config replaces the
+stylized default.
 
 ## Sector list and concordances (draft v0.1.0)
 

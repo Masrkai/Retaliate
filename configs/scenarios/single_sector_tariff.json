@@ -1,0 +1,19 @@
+{
+  "comment": "M6 scenario preset: one sector, one partner. Everything else starts at free trade.",
+  "id": "single_sector_tariff",
+  "name": "Single-sector tariff",
+  "description": "Only USA electronics tariffs on CHN are in place. Protect the sector without tanking welfare or approval.",
+  "human_actor": "USA",
+  "turns": 20,
+  "difficulty": "easy",
+  "initial_tariffs": {
+    "USA": {"CHN": {"electronics": 0.25}}
+  },
+  "win": [
+    {"metric": "turn", "op": ">=", "threshold": 20},
+    {"metric": "welfare_pct_gdp", "actor": "USA", "op": ">=", "threshold": -0.5}
+  ],
+  "lose": [
+    {"metric": "approval", "actor": "USA", "op": "<=", "threshold": 20}
+  ]
+}

@@ -49,9 +49,12 @@ def decide(core_fn, ctx, rng=None):
 
 class TestRegistry(unittest.TestCase):
     def test_all_cores_registered_and_roster_valid(self):
-        self.assertEqual(
-            registry.core_names(),
-            ["dove", "hawk", "opportunist", "tit_for_tat", "utility"],
+        # The 5 classical cores must always be registered; the learned
+        # core (M4) joins the registry whenever its module is imported,
+        # so membership is asserted rather than exact equality.
+        self.assertTrue(
+            {"dove", "hawk", "opportunist", "tit_for_tat", "utility"}
+            <= set(registry.core_names())
         )
         composition = build_composition(ACTORS, ROSTER)
         self.assertEqual(set(composition), set(ACTORS))

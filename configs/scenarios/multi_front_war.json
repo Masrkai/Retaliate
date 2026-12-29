@@ -1,0 +1,25 @@
+{
+  "comment": "M6 scenario preset: tariffs on several fronts at once. Hardest preset; the world-trade floor is the binding constraint.",
+  "id": "multi_front_war",
+  "name": "Multi-front war",
+  "description": "USA tariffs are up on CHN, EU, and MEX. Survive 20 turns without world trade or approval collapsing.",
+  "human_actor": "USA",
+  "turns": 20,
+  "difficulty": "hard",
+  "initial_tariffs": {
+    "USA": {
+      "CHN": {"steel_metals": 0.25, "electronics": 0.25},
+      "EU": {"steel_metals": 0.15},
+      "MEX": {"agri_food": 0.15, "electronics": 0.15}
+    },
+    "CHN": {"USA": {"electronics": 0.15}}
+  },
+  "win": [
+    {"metric": "turn", "op": ">=", "threshold": 20},
+    {"metric": "world_trade_index", "op": ">=", "threshold": 80}
+  ],
+  "lose": [
+    {"metric": "approval", "actor": "USA", "op": "<=", "threshold": 20},
+    {"metric": "world_trade_index", "op": "<=", "threshold": 60}
+  ]
+}

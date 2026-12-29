@@ -98,6 +98,68 @@ def run_episode(cfg, composition, turns=20, seed=0, state=None):
     return {"final_state": state, "trajectory": trajectory, "actions_by_turn": actions_by_turn}
 
 
+def save_game(path, state, cfg, composition, seed=0, actions_by_turn=None):
+    """Persist a game as JSON: state plus the recorded actions for replay."""
+    import copy
+    import json
+    from pathlib import Path
+
+    record = {
+        "schema_version": multi_country.SCHEMA_VERSION,
+        "engine": multi_country.ENGINE_ID,
+        "seed": int(seed),
+        "composition": copy.deepcopy(composition),
+        "actions_by_turn": copy.deepcopy(actions_by_turn or []),
+        "state": json.loads(json.dumps(state)),
+    }
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record, indent=2) + "\n")
+    return record
+
+
+def load_game(path):
+    """Load a save_game record; schema mismatch fails loudly."""
+    import json
+    from pathlib import Path
+
+    record = json.loads(Path(path).read_text())
+    if record.get("schema_version") != multi_country.SCHEMA_VERSION:
+        raise ValueError(
+            f"save schema version {record.get('schema_version')!r} "
+            f"!= supported {multi_country.SCHEMA_VERSION}"
+        )
+    return record
+
+
+def replay_to_turn(record, cfg, turn):
+    """Rebuild the state at `turn` by re-applying recorded actions.
+
+    Recorded actions (not RNG streams) drive the replay, so the
+    reconstruction is deterministic even for stochastic cores.
+    """
+    actions_by_turn = record.get("actions_by_turn", [])
+    turn = int(turn)
+    if turn < 1 or turn > len(actions_by_turn) + 1:
+        raise ValueError(f"turn {turn} outside recorded replay range")
+    state = multi_country.initial_state(cfg)
+    for actions in actions_by_turn[: turn - 1]:
+        multi_country.end_turn(state, {}, cfg, agent_actions=actions)
+    return state
+
+
+def replay_game(record, cfg):
+    """Replay every recorded turn; returns the reconstructed final state."""
+    return replay_to_turn(record, cfg, len(record.get("actions_by_turn", [])) + 1)
+
+
+def what_if(record, cfg, turn, alternative_actions):
+    """Rewind to `turn`, apply different actions for that one turn."""
+    state = replay_to_turn(record, cfg, turn)
+    multi_country.end_turn(state, {}, cfg, agent_actions=alternative_actions)
+    return state
+
+
 def _average_tariff(state, cfg, actor):
     values = [
         state["tariffs"][actor][partner][sector]

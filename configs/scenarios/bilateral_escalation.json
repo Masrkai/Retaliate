@@ -1,0 +1,20 @@
+{
+  "comment": "M6 scenario preset: US-China escalation already under way. Win/lose conditions are engine metrics (docs/parameters.md); spectator play uses the classical roster (questions.md 8.7).",
+  "id": "bilateral_escalation",
+  "name": "Bilateral escalation",
+  "description": "USA and CHN tariffs are already up on steel and electronics. Keep approval up and world trade from collapsing, or the war is lost.",
+  "human_actor": "USA",
+  "turns": 20,
+  "difficulty": "normal",
+  "initial_tariffs": {
+    "USA": {"CHN": {"steel_metals": 0.25, "electronics": 0.25}},
+    "CHN": {"USA": {"steel_metals": 0.15, "electronics": 0.15}}
+  },
+  "win": [
+    {"metric": "turn", "op": ">=", "threshold": 20},
+    {"metric": "world_trade_index", "op": ">=", "threshold": 85}
+  ],
+  "lose": [
+    {"metric": "approval", "actor": "USA", "op": "<=", "threshold": 20}
+  ]
+}

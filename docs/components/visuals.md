@@ -183,6 +183,20 @@ engine and its coefficients in `configs/world/mock_world.json` remain
 as the spike fallback with their unit tests. Verified headless:
 Godot 4.6.3 builds the map and applies the M2 state.
 
+M6 update (2026-12-28): the bridge payload may now carry
+`opponent_core`/`learned_checkpoint` (learned opponents behind the
+same contracts, Hard checkpoint `models/m4_ppo_long2.npz`) and
+`spectator: true` (classical roster plays every actor; scope ruled
+in `docs/questions.md` section 8.7). The engine attaches templated
+`advisor` and `news` lines to every state (module
+`src/tradewar/advisor/`, no LLM); the decision panel gained an
+opponent selector and spectator toggle, and the metrics panel
+gained the selected-sector tariff heat readout plus advisor/news
+labels. Scenario presets live in `configs/scenarios/` (win/lose
+conditions evaluated engine-side in `game/scenarios.py`). Transport
+stays one-shot file protocol for v1; persistent-process transport
+awaits latency profiling (Section 7 spike verdict stands).
+
 Label spike verdict (2026-12-23): world-space actor labels (`Label`
 under per-actor `Node2D`s at `regions.csv` label anchors, EU at the
 member-anchor average) counter-scaled by `1 / camera zoom` each

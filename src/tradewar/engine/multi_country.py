@@ -679,8 +679,14 @@ def apply_actions(state, actions_by_actor, cfg):
     return state
 
 
-def _default_agent_actions(state, cfg, exclude):
-    """Registered classical roster decides for all actors except `exclude`."""
+def _default_agent_actions(state, cfg, exclude, opponent_core=None, learned_checkpoint=None):
+    """Registered agents decide for all actors except `exclude` (None = spectator).
+
+    Default is the classical roster. ``opponent_core="learned"`` with a
+    checkpoint path seats the learned core (M6 bridge wiring) behind
+    the same contracts; the checkpoint is loaded lazily here so the
+    stdlib file protocol stays importable without JAX installed.
+    """
     src = str(REPO_ROOT / "src")
     if src not in sys.path:
         sys.path.insert(0, src)
@@ -688,6 +694,21 @@ def _default_agent_actions(state, cfg, exclude):
     from tradewar.game.controller import build_contexts, collect_actions
 
     composition = build_composition(country_ids(cfg), load_roster(DEFAULT_ROSTER))
+    if opponent_core == "learned":
+        if not learned_checkpoint:
+            raise ValueError("learned opponent requires learned_checkpoint")
+        from tradewar.agents.learned import set_policy
+        from tradewar.training.policy import load_checkpoint
+
+        set_policy(
+            load_checkpoint(REPO_ROOT / learned_checkpoint,
+                            expected_schema_version=SCHEMA_VERSION)
+        )
+        for entry in composition.values():
+            entry["core"] = "learned"
+    elif opponent_core is not None:
+        for entry in composition.values():
+            entry["core"] = opponent_core
     rngs = {
         cid: random.Random(
             int(cfg.get("seed", 0)) + int(state["turn"]) * 10007 + zlib.crc32(cid.encode())
@@ -705,8 +726,12 @@ def end_turn(state, payload, cfg, agent_actions=None):
     events = []
     if agent_actions is not None:
         apply_actions(state, agent_actions, cfg)
-    elif payload.get("actor") is not None:
-        ai_actions = _default_agent_actions(state, cfg, exclude=payload["actor"])
+    elif payload.get("actor") is not None or payload.get("spectator"):
+        ai_actions = _default_agent_actions(
+            state, cfg, exclude=payload.get("actor"),
+            opponent_core=payload.get("opponent_core"),
+            learned_checkpoint=payload.get("learned_checkpoint"),
+        )
         apply_actions(state, ai_actions, cfg)
 
     applied = []
@@ -750,17 +775,35 @@ def end_turn(state, payload, cfg, agent_actions=None):
     return _sync_metrics(state, cfg)
 
 
+def _attach_advisor(state, cfg, actor):
+    """Add templated advisor/news lines for the presentation layer (M6).
+
+    Lazy import: the advisor module imports this engine, so it cannot
+    be imported at module top. Failures here are real bugs and must
+    surface, not be swallowed.
+    """
+    src = str(REPO_ROOT / "src")
+    if src not in sys.path:
+        sys.path.insert(0, src)
+    from tradewar.advisor.advisor import advise, news_headlines
+
+    state["advisor"] = advise(state, cfg, actor) if actor in country_ids(cfg) else []
+    state["news"] = news_headlines(state, cfg)
+    return state
+
+
 def handle(state, payload, cfg):
     state = _normalize_state(state, cfg)
     kind = payload.get("type")
+    actor = payload.get("actor")
     if kind == "reset":
-        return initial_state(cfg)
+        return _attach_advisor(initial_state(cfg), cfg, actor)
     if kind == "get_state":
-        return state
+        return _attach_advisor(state, cfg, actor)
     if kind == "set_tariff":
-        return apply_set_tariff(state, payload, cfg)
+        return _attach_advisor(apply_set_tariff(state, payload, cfg), cfg, actor)
     if kind == "end_turn":
-        return end_turn(state, payload, cfg)
+        return _attach_advisor(end_turn(state, payload, cfg), cfg, actor or cfg["countries"][0]["id"])
     raise ValueError(f"unknown request type: {kind}")
 
 

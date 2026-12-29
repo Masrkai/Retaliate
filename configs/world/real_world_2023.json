@@ -1,0 +1,365 @@
+{
+  "schema_version": 1,
+  "seed": 20261224,
+  "pass_through": 0.8,
+  "trade_elasticity": 3.0,
+  "imported_input_share": 0.3,
+  "domestic_diversion_share": 0.4,
+  "domestic_output_share_of_gdp": 0.3,
+  "tariff_ceiling": 1.0,
+  "tier_steps": {
+    "low": 0.05,
+    "medium": 0.15,
+    "high": 0.25
+  },
+  "action_budget": 4,
+  "political_capital": {
+    "cap": 100.0,
+    "start": 100.0,
+    "regen_per_turn": 20.0,
+    "costs": {
+      "low": 5.0,
+      "medium": 10.0,
+      "high": 15.0
+    }
+  },
+  "approval": {
+    "start": 50.0,
+    "baseline": 50.0,
+    "drift_back": 0.1,
+    "price_weight": 0.6,
+    "employment_weight": 0.4
+  },
+  "reward": {
+    "collapse_threshold": 0.5,
+    "collapse_penalty": 1.0
+  },
+  "sectors": [
+    {
+      "id": "agri_food",
+      "name": "Agri-food"
+    },
+    {
+      "id": "energy",
+      "name": "Energy"
+    },
+    {
+      "id": "steel_metals",
+      "name": "Steel and metals"
+    },
+    {
+      "id": "electronics",
+      "name": "Electronics"
+    },
+    {
+      "id": "services",
+      "name": "Services"
+    }
+  ],
+  "comment": "M7 real-data world config (baseline 2023): GDP/openness from WDI, import shares and export mixes from BACI via data/concordances/hs_chapter_to_sector.csv (builder: tools/build_baseline.py). Interim until sector-lock calibration: output_share, lobbying, and global elasticity/pass-through values carried over from stylized_world.json. EU openness is the EUU aggregate (intra-EU trade included).",
+  "row_export_mix": {
+    "agri_food": 0.0827438381881769,
+    "energy": 0.22598529344559246,
+    "steel_metals": 0.14311084659109935,
+    "electronics": 0.24110759843097482,
+    "services": 0.30705242334415656
+  },
+  "countries": [
+    {
+      "id": "USA",
+      "name": "United States",
+      "gdp": 27811.517,
+      "openness": 0.249292981752847,
+      "output_share": {
+        "agri_food": 0.02,
+        "energy": 0.07,
+        "steel_metals": 0.04,
+        "electronics": 0.12,
+        "services": 0.75
+      },
+      "export_mix": {
+        "agri_food": 0.09259030208410197,
+        "energy": 0.18582990510598554,
+        "steel_metals": 0.08669744369729417,
+        "electronics": 0.2837901474588239,
+        "services": 0.35109220165379446
+      },
+      "lobbying": {
+        "agri_food": 1.2,
+        "energy": 1.1,
+        "steel_metals": 1.4,
+        "electronics": 1.1,
+        "services": 0.2
+      },
+      "import_shares": {
+        "CHN": 0.14802740958619592,
+        "EU": 0.11605543782499815,
+        "JPN": 0.047355221897119645,
+        "IND": 0.02741036653893889,
+        "MEX": 0.15596598320510185,
+        "CAN": 0.13945058831679868,
+        "BRA": 0.011821158399582418,
+        "ROW": 0.3539138342312645
+      }
+    },
+    {
+      "id": "CHN",
+      "name": "China",
+      "gdp": 18270.3566545332,
+      "openness": 0.36739149693802803,
+      "output_share": {
+        "agri_food": 0.07,
+        "energy": 0.08,
+        "steel_metals": 0.12,
+        "electronics": 0.28,
+        "services": 0.45
+      },
+      "export_mix": {
+        "agri_food": 0.02319219538624943,
+        "energy": 0.01574695799040757,
+        "steel_metals": 0.11352860871151411,
+        "electronics": 0.5021035263520264,
+        "services": 0.34542871155980254
+      },
+      "lobbying": {
+        "agri_food": 0.8,
+        "energy": 1.1,
+        "steel_metals": 1.5,
+        "electronics": 1.3,
+        "services": 0.3
+      },
+      "import_shares": {
+        "USA": 0.07146520171532462,
+        "EU": 0.06745115840106963,
+        "JPN": 0.06276438886490011,
+        "IND": 0.008564651475320597,
+        "MEX": 0.006939169380607946,
+        "CAN": 0.01369875652022582,
+        "BRA": 0.050230686608809194,
+        "ROW": 0.718885987033742
+      }
+    },
+    {
+      "id": "EU",
+      "name": "European Union",
+      "gdp": 18702.3130113188,
+      "openness": 0.9520697307119219,
+      "output_share": {
+        "agri_food": 0.02,
+        "energy": 0.06,
+        "steel_metals": 0.08,
+        "electronics": 0.14,
+        "services": 0.7
+      },
+      "export_mix": {
+        "agri_food": 0.12055444598120185,
+        "energy": 0.06465078992798431,
+        "steel_metals": 0.11053722287745986,
+        "electronics": 0.26190346069691667,
+        "services": 0.44235408051643726
+      },
+      "lobbying": {
+        "agri_food": 1.6,
+        "energy": 1.0,
+        "steel_metals": 1.2,
+        "electronics": 0.8,
+        "services": 0.4
+      },
+      "import_shares": {
+        "USA": 0.08193331127790465,
+        "CHN": 0.13874741409915028,
+        "JPN": 0.017495361582605378,
+        "IND": 0.02157180338437987,
+        "MEX": 0.00608816313981718,
+        "CAN": 0.0064669132445995675,
+        "BRA": 0.013009041488085021,
+        "ROW": 0.714687991783458
+      }
+    },
+    {
+      "id": "JPN",
+      "name": "Japan",
+      "gdp": 4384.85426996193,
+      "openness": 0.435950833802735,
+      "output_share": {
+        "agri_food": 0.02,
+        "energy": 0.06,
+        "steel_metals": 0.1,
+        "electronics": 0.27,
+        "services": 0.55
+      },
+      "export_mix": {
+        "agri_food": 0.0120521793841386,
+        "energy": 0.017222766463354085,
+        "steel_metals": 0.12454872070068712,
+        "electronics": 0.4251940747017288,
+        "services": 0.42098225875009126
+      },
+      "lobbying": {
+        "agri_food": 0.9,
+        "energy": 0.9,
+        "steel_metals": 1.2,
+        "electronics": 1.5,
+        "services": 0.5
+      },
+      "import_shares": {
+        "USA": 0.10332638783508992,
+        "CHN": 0.22282695008535583,
+        "EU": 0.06671960315583482,
+        "IND": 0.00730618681758655,
+        "MEX": 0.0061614999381404715,
+        "CAN": 0.01691057573073995,
+        "BRA": 0.01249922153074224,
+        "ROW": 0.5642495749065102
+      }
+    },
+    {
+      "id": "IND",
+      "name": "India",
+      "gdp": 3511.70174407244,
+      "openness": 0.461805433988988,
+      "output_share": {
+        "agri_food": 0.15,
+        "energy": 0.07,
+        "steel_metals": 0.08,
+        "electronics": 0.1,
+        "services": 0.6
+      },
+      "export_mix": {
+        "agri_food": 0.11197297904390731,
+        "energy": 0.1848362151868288,
+        "steel_metals": 0.1572576560053137,
+        "electronics": 0.16181935690542631,
+        "services": 0.38411379285852393
+      },
+      "lobbying": {
+        "agri_food": 1.6,
+        "energy": 1.2,
+        "steel_metals": 1.0,
+        "electronics": 0.7,
+        "services": 0.5
+      },
+      "import_shares": {
+        "USA": 0.06270792187912415,
+        "CHN": 0.1801976864595082,
+        "EU": 0.047527427738514524,
+        "JPN": 0.027632578640815034,
+        "MEX": 0.0061167685974044044,
+        "CAN": 0.009586050204252333,
+        "BRA": 0.007616333514697568,
+        "ROW": 0.6586152329656838
+      }
+    },
+    {
+      "id": "MEX",
+      "name": "Mexico",
+      "gdp": 1794.67292625926,
+      "openness": 0.7415193814651311,
+      "output_share": {
+        "agri_food": 0.04,
+        "energy": 0.09,
+        "steel_metals": 0.12,
+        "electronics": 0.25,
+        "services": 0.5
+      },
+      "export_mix": {
+        "agri_food": 0.08998255648117127,
+        "energy": 0.06432774537224539,
+        "steel_metals": 0.06255332546153894,
+        "electronics": 0.39443992531403305,
+        "services": 0.38869644737101133
+      },
+      "lobbying": {
+        "agri_food": 0.8,
+        "energy": 1.3,
+        "steel_metals": 1.2,
+        "electronics": 1.2,
+        "services": 0.5
+      },
+      "import_shares": {
+        "USA": 0.5219155381220754,
+        "CHN": 0.17486017549656055,
+        "EU": 0.06373669318653746,
+        "JPN": 0.027593173684253826,
+        "IND": 0.010993456799488871,
+        "CAN": 0.01347700579151708,
+        "BRA": 0.015756890289956287,
+        "ROW": 0.17166706662961057
+      }
+    },
+    {
+      "id": "CAN",
+      "name": "Canada",
+      "gdp": 2196.5938363474197,
+      "openness": 0.665745425015033,
+      "output_share": {
+        "agri_food": 0.03,
+        "energy": 0.14,
+        "steel_metals": 0.1,
+        "electronics": 0.13,
+        "services": 0.6
+      },
+      "export_mix": {
+        "agri_food": 0.13409295079121017,
+        "energy": 0.2663881354321101,
+        "steel_metals": 0.11876719617170454,
+        "electronics": 0.11908254514775449,
+        "services": 0.3616691724572208
+      },
+      "lobbying": {
+        "agri_food": 1.2,
+        "energy": 1.6,
+        "steel_metals": 1.1,
+        "electronics": 0.6,
+        "services": 0.5
+      },
+      "import_shares": {
+        "USA": 0.5220110842213564,
+        "CHN": 0.11508211325281893,
+        "EU": 0.07209231276066075,
+        "JPN": 0.026414648153057593,
+        "IND": 0.009319496733417209,
+        "MEX": 0.06142224283983368,
+        "BRA": 0.011121548365124651,
+        "ROW": 0.1825365536737308
+      }
+    },
+    {
+      "id": "BRA",
+      "name": "Brazil",
+      "gdp": 2191.13176568463,
+      "openness": 0.336662298301438,
+      "output_share": {
+        "agri_food": 0.08,
+        "energy": 0.12,
+        "steel_metals": 0.07,
+        "electronics": 0.08,
+        "services": 0.65
+      },
+      "export_mix": {
+        "agri_food": 0.4299873451649098,
+        "energy": 0.1585365103377815,
+        "steel_metals": 0.18543572704019085,
+        "electronics": 0.05697199362397852,
+        "services": 0.1690684238331394
+      },
+      "lobbying": {
+        "agri_food": 1.6,
+        "energy": 1.4,
+        "steel_metals": 1.0,
+        "electronics": 0.5,
+        "services": 0.5
+      },
+      "import_shares": {
+        "USA": 0.15786707107703718,
+        "CHN": 0.22881371698910546,
+        "EU": 0.11881273160708684,
+        "JPN": 0.020914044772549708,
+        "IND": 0.0281457808115841,
+        "MEX": 0.022830516504229573,
+        "CAN": 0.013327493122225732,
+        "ROW": 0.40928864511618135
+      }
+    }
+  ]
+}

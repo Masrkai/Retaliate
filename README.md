@@ -50,9 +50,20 @@ the JAX vectorized parallel env mirroring the M2 engine
 self-play learned agents (`src/tradewar/training/`,
 `src/tradewar/agents/learned.py`; measured results in
 `docs/training.md` section 1 and `docs/tasks.md` Milestone M4 status).
-The Godot prototype now runs on the M2 engine through the same bridge;
-the M0 mock engine remains as a spike fallback with its tests. See the
-spike verdicts in `docs/components/visuals.md` section 7.
+M5 adds the small league (Elo round-robin + exploiter checks over
+classical and learned members, `src/tradewar/training/league.py`;
+Hard/Expert presets from the winning learned checkpoint). M6 wires
+the learned core into the Godot bridge, adds the templated advisor
+(`src/tradewar/advisor/`), scenario presets
+(`configs/scenarios/`), and save/load/replay in the headless
+controller. M7 adds the Polars data pipeline (`tools/`) that builds
+a real-data calibrated world config
+(`configs/world/real_world_2023.json`, baseline 2023) alongside the
+stylized default. The Godot prototype now runs on the M2 engine
+through the same bridge; the M0 mock engine remains as a spike
+fallback with its tests. See the spike verdicts in
+`docs/components/visuals.md` section 7 and the milestone status
+sections in `docs/tasks.md`.
 
 ## Run the map prototype
 
@@ -89,7 +100,11 @@ two-country/one-sector calibration with its validation checks.
 - `src/tradewar/envs/` - M3 JAX vectorized parallel env + throughput benchmark
 - `src/tradewar/agents/` - versioned agent contracts, registry, classical cores (M2), learned core (M4)
 - `src/tradewar/training/` - M4 pure-JAX policy, behavior cloning, PPO self-play, evaluation
-- `src/tradewar/game/` - headless turn controller (M2)
+- `src/tradewar/game/` - headless turn controller (M2), scenario presets (M6), save/load/replay/what-if (M6)
+- `src/tradewar/advisor/` - templated advisor and news lines from engine outputs (M6; no LLM)
+- `src/tradewar/training/league.py` - M5 small league: Elo round-robin, exploiter checks, dashboard
+- `tools/` - M7 data pipeline: fetchers, Polars validation, baseline builder, sensitivity sweep
+- `data/` - raw/processed/features pipeline dirs (local-only data) + committed concordances and provenance log
 - `src/tradewar/benchmark/` - Nash/optimal-tariff test oracle (M1)
 - `configs/world/` - world configs (spike, M1 benchmark, M2 stylized)
 - `configs/agents/` - classical roster composition (M2)

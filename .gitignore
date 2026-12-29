@@ -15,9 +15,20 @@ data/natural-earth-spike/*.png
 data/natural-earth-spike/countries-10m.json
 data/natural-earth-spike/countries-50m.json
 *.pyo
+# M7 data pipeline: raw downloads and derived matrices are local-only and
+# rebuilt by tools/fetch_data.py + tools/build_baseline.py; the provenance
+# log and concordances stay committed (see docs/data.md, M7 pipeline).
+data/raw/*
+!data/raw/.gitkeep
+data/features/*
+!data/features/.gitkeep
+data/processed/*.json
+data/processed/*.csv
+!data/processed/provenance_log.csv
 .env
 .env.*
 .DS_Store
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
+.planning/

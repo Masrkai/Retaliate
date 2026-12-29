@@ -65,6 +65,12 @@ Already answered elsewhere - do not re-ask here:
    all selected actors (`docs/selected.md`); real data for v1 vs stylized
    numbers with real data at milestone M7 (`docs/setting1.md`, Roadmap); ICIO
    in the v1 core vs deferred to M7 with a stylized imported-input share.
+   Resolved at M7 start (2026-12-28): baseline year 2023 (proposal
+   and fallback rule in `docs/data.md`, Baseline year lock
+   proposal); EU membership pinned as the EU27 rows of
+   `godot/maps/regions.csv`; ICIO stays deferred to the
+   imported-input calibration step. Still open: the per-importer
+   TRAINS 2023 confirmation, which needs WITS account access.
 3. Normalization: exact unit, range, and scaling constant per country
    variable for the data dictionary (variable groups in
    `docs/components/game_mechanics.md`, World model).
@@ -92,6 +98,12 @@ Already answered elsewhere - do not re-ask here:
 6. Rest of world: passive aggregate actor, or a diversion percentage sink?
    (Aggregate object defined in `docs/components/game_mechanics.md`,
    Derived baseline objects.)
+7. Resolved at M5 start (2026-12-28): deals, subsidies, disputes,
+   blocs, and shocks are deferred post-v1. The v1 action vocabulary
+   stays raise/cut tariff and do-nothing (`agents/schemas.py`,
+   schema v1), so M4 checkpoints stay loadable and the M5 league
+   trains on the final-for-v1 action space. Designs stay in
+   `docs/components/game_mechanics.md` sections 5.9 to 5.11.
 
 ## 5. Shocks (see `docs/components/game_mechanics.md` Shocks; frequency in `docs/parameters.md`)
 
@@ -120,8 +132,14 @@ Already answered elsewhere - do not re-ask here:
 3. Benchmark: how are Nash/optimal tariffs computed in the two-country,
    one-sector case (`docs/training.md`, Benchmark agents), and within what
    tolerance must engine and learned agents match?
-4. Stylized facts: canonical list in `docs/training.md` (Stylized-fact
-   checks). Which are hard pass/fail requirements, which advisory?
+4. Resolved at M5 start (2026-12-28): stylized facts are hard
+   pass/fail in the controlled cases that isolate them (retaliation
+   lowers trade and welfare for both sides; third countries gain
+   from diversion; the larger economy is hurt less in the symmetric
+   case - tests in `tests/balance/`), and advisory in full-game
+   tournament play, where magnitudes are reported in the league
+   dashboard instead of gating. Canonical list: `docs/training.md`
+   section 3.1.
 5. Sensitivity: which parameters (elasticity, pass-through, imported-input
    share, approval weights - ranges in `docs/parameters.md`) get published
    ranges and sweeps before defaults are locked?
@@ -160,13 +178,18 @@ Do not design these now; revisit only behind a new milestone.
    camera), plus the small-region level-of-detail rule.
 4. SVG conversion tooling and hit-testing mechanism, per the spike in
    `docs/components/visuals.md` (SVG pipeline).
-5. Font packaging under the binary-file rule (`CONTRIBUTING.md`):
-   committed file vs fetched at setup vs system fallback.
+5. Resolved at M6 start (2026-12-28): system/default font fallback
+   in v1 (the spike already runs this way). Cinzel packaging
+   (committed vs fetched at setup) is deferred until presentation
+   polish; do not commit a binary font under the rule in
+   `CONTRIBUTING.md` without revisiting this item.
 6. Actor mapping entries: which real-world regions map to which engine
    actors (actor list in `docs/selected.md`), decided in world config,
    not in visuals code.
-7. Spectator mode scope: full league or classical agents only
-   (modes in `docs/components/visuals.md`, Screens and modes).
+7. Resolved at M5 start (2026-12-28): spectator mode is
+   classical-only in v1 (modes in `docs/components/visuals.md`,
+   Screens and modes). Learned opponents in spectator mode wait
+   until the league-trained checkpoints are the shipped presets.
 
 ## 9. Library choices under the mandatory stack (see `CONTRIBUTING.md`; `docs/training.md` Training libraries and tooling)
 
@@ -179,11 +202,18 @@ Do not design these now; revisit only behind a new milestone.
    CPU JAX pinned via `uv.lock`. Resolved at M4: no neural-network or
    optimizer library - the policy MLP and Adam are hand-rolled pure JAX
    in `src/tradewar/training/policy.py`.
-4. Default inference: in-process JAX only, or also ship an ONNX export
-   (options in `docs/components/agent.md`, Inference-time optimization)?
-5. Which learned checkpoint ships as the Hard/Expert difficulty preset
-   (`docs/components/agent.md`, Difficulty), after league and exploiter
-   tests in `docs/training.md`?
+4. Resolved at M6 start (2026-12-28): in-process JAX only for v1
+   (options in `docs/components/agent.md`, Inference-time
+   optimization). ONNX export is deferred until bridge latency
+   profiling shows the one-shot JAX process breaking the budget in
+   `docs/parameters.md` (Performance targets); revisit then.
+5. Criteria resolved at M5 start (2026-12-28): Hard is the
+   highest-Elo learned checkpoint from the league round-robin that
+   also passes the exploiter check; Expert is the Hard checkpoint
+   with the sandbox aggressiveness levers at their top setting
+   (`docs/components/agent.md`, Difficulty). The concrete
+   checkpoint names land in the league config after the M5 run
+   (`docs/training.md` section 3).
 6. Final personality values and lobbying weights per actor, setting the
    default difficulty sliders (Layer 2 in `docs/selected.md`; vector in
    `docs/parameters.md`).

@@ -1,0 +1,8 @@
+division_from,division_to,sector,note
+1,3,agri_food,ISIC Rev.4 divisions 01-03: agriculture forestry fishing
+5,9,energy,ISIC 05-09: mining and quarrying (proxy; refined fuels are division 19)
+10,33,steel_metals,ISIC 10-18 and 20-33 grouped as materials/manufacturing proxy except divisions mapped elsewhere below
+19,19,energy,ISIC 19: manufacture of coke and refined petroleum products
+26,28,electronics,ISIC 26-28: computer/electronic products and electrical equipment
+35,35,energy,ISIC 35: electricity gas steam and air-conditioning supply
+36,99,services,ISIC 36-99 residual: water supply through services activities

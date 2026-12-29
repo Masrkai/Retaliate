@@ -56,6 +56,15 @@ var _tariff_value_label: Label = null
 var _status_label: Label = null
 var _info_label: Label = null
 var _metric_labels := {}  # actor -> Label
+var _spectator_check: CheckBox = null
+var _opponent_opt: OptionButton = null
+var _advisor_label: Label = null
+var _news_label: Label = null
+var _heat_label: Label = null
+# M6 learned opponent checkpoint (Hard preset from the M5 league;
+# selection rule in docs/questions.md section 9.5). Empty-safe: the
+# engine errors loudly if the checkpoint is missing.
+const LEARNED_CHECKPOINT := "models/m4_ppo_long2.npz"
 
 
 func _ring_area(ring: PackedVector2Array) -> float:
@@ -346,6 +355,15 @@ func _build_ui(layer: CanvasLayer) -> void:
 	reset_btn.pressed.connect(_on_reset_pressed)
 	vbox.add_child(reset_btn)
 
+	vbox.add_child(_mk_label("Opponents:"))
+	_opponent_opt = OptionButton.new()
+	_opponent_opt.add_item("Classical roster")
+	_opponent_opt.add_item("Learned (Hard checkpoint)")
+	vbox.add_child(_opponent_opt)
+	_spectator_check = CheckBox.new()
+	_spectator_check.text = "Spectator mode (AI vs AI, classical only in v1)"
+	vbox.add_child(_spectator_check)
+
 	_status_label = _mk_label("Waiting for engine...")
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_label.custom_minimum_size = Vector2(232, 0)
@@ -368,6 +386,21 @@ func _build_ui(layer: CanvasLayer) -> void:
 		var row := _mk_label(String(a))
 		_metric_labels[a] = row
 		m_vbox.add_child(row)
+
+	m_vbox.add_child(_mk_label("Tariff heat matrix (selected sector):"))
+	_heat_label = _mk_label("")
+	_heat_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	m_vbox.add_child(_heat_label)
+	m_vbox.add_child(_mk_label("Advisor:"))
+	_advisor_label = _mk_label("")
+	_advisor_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_advisor_label.custom_minimum_size = Vector2(260, 0)
+	m_vbox.add_child(_advisor_label)
+	m_vbox.add_child(_mk_label("News:"))
+	_news_label = _mk_label("")
+	_news_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_news_label.custom_minimum_size = Vector2(260, 0)
+	m_vbox.add_child(_news_label)
 
 	_info_label = _mk_label("")
 	_info_label.position = Vector2(12, 612)
@@ -521,6 +554,8 @@ func _apply_state(state: Dictionary) -> void:
 	_rebuild_sector_options()
 	_refresh_heat()
 	_refresh_metrics()
+	_refresh_heat_matrix_label()
+	_refresh_advisor_news()
 	_sync_slider_to_state()
 	if state.has("events"):
 		var lines := ""
@@ -566,8 +601,52 @@ func _on_set_tariff_pressed() -> void:
 		_apply_state(resp)
 
 
+func _refresh_heat_matrix_label() -> void:
+	if _heat_label == null or _state.is_empty():
+		return
+	var sector := _sector()
+	var you := _you()
+	var lines := "%s tariffs (%s):" % [you, sector]
+	for partner in _actors:
+		if partner != you:
+			lines += "\n  -> %s %d%%" % [partner, int(round(_merged_tariff(you, partner, sector) * 100.0))]
+	_heat_label.text = lines
+
+
+func _refresh_advisor_news() -> void:
+	# Display only: sentences are templated by the Python advisor
+	# (src/tradewar/advisor/) and arrive in the engine state.
+	if _advisor_label != null:
+		var lines := ""
+		for line in _state.get("advisor", []):
+			lines += String(line) + "\n"
+		_advisor_label.text = lines.strip_edges()
+	if _news_label != null:
+		var lines := ""
+		for line in _state.get("news", []):
+			lines += String(line) + "\n"
+		_news_label.text = lines.strip_edges()
+
+
+func _apply_opponent_selection() -> void:
+	if _bridge == null:
+		return
+	if _opponent_opt != null and _opponent_opt.selected == 1 and not (_spectator_check != null and _spectator_check.button_pressed):
+		_bridge.set("opponent_core", "learned")
+		_bridge.set("learned_checkpoint", LEARNED_CHECKPOINT)
+	else:
+		# Spectator mode is classical-only in v1 (questions.md 8.7).
+		_bridge.set("opponent_core", "")
+		_bridge.set("learned_checkpoint", "")
+
+
 func _on_end_turn_pressed() -> void:
-	var resp := _send({"type": "end_turn", "actor": _you()})
+	_apply_opponent_selection()
+	var resp := {}
+	if _spectator_check != null and _spectator_check.button_pressed:
+		resp = _send({"type": "end_turn", "spectator": true})
+	else:
+		resp = _send({"type": "end_turn", "actor": _you()})
 	if not resp.is_empty():
 		_apply_state(resp)
 
