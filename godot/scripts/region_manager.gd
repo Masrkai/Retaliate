@@ -38,10 +38,46 @@ const SECTOR_NAMES := {
 const HOT := Color(0.88, 0.16, 0.10)
 
 var _regions := {}  # code -> {rings, boxes, polys, lines, actor, base}
+var _members_by_actor := {}  # actor -> [codes] derived from regions.csv actor_id
 var _hovered := ""
 var _selected := ""
+var _hovered_actor := ""
+var _selected_actor := ""
 var _press_screen := Vector2.ZERO
 var _pressing := false
+var _settings: Node = null
+var _theme: Theme = null
+var _ui_panels: Array = []  # PanelContainers that block map hover picking
+var _tooltip: Label = null
+var _help_panel: PanelContainer = null
+var _help_controls_label: Label = null
+var _guide_dont_show: CheckBox = null
+var _settings_panel: PanelContainer = null
+var _confirm_reset: ConfirmationDialog = null
+var _difficulty_opt: OptionButton = null
+var _difficulty_desc: Label = null
+var _advisor_heading: Label = null
+var _news_heading: Label = null
+var _cursor_hand := false
+var _last_pick_mouse := Vector2(-1, -1)
+var _last_pick_cam_pos := Vector2.INF
+var _last_pick_zoom := -1.0
+# Settings panel controls (kept so the panel can re-sync on external changes).
+var _set_pan_slider: HSlider = null
+var _set_zoom_slider: HSlider = null
+var _set_smoothing_check: CheckBox = null
+var _set_edge_pan_check: CheckBox = null
+var _set_ui_scale_slider: HSlider = null
+var _set_confirm_reset_check: CheckBox = null
+var _set_difficulty_opt: OptionButton = null
+var _set_advisor_check: CheckBox = null
+const GUIDE_VERSION := 1  # Keep in sync with settings_manager.gd.
+const DIFFICULTIES: Array = ["easy", "normal", "hard"]
+const DIFFICULTY_LABELS := {
+	"easy": "Easy - free-trader opponents, forgiving",
+	"normal": "Normal - utility opponents, varied retaliation",
+	"hard": "Hard - learned league policy (applies next turn)",
+}
 var _actor_labels := {}  # actor -> Node2D (counter-scaled each frame)
 var _actor_display := {}  # actor -> heat-tinted base color from engine state
 var _state := {}
@@ -57,7 +93,6 @@ var _status_label: Label = null
 var _info_label: Label = null
 var _metric_labels := {}  # actor -> Label
 var _spectator_check: CheckBox = null
-var _opponent_opt: OptionButton = null
 var _advisor_label: Label = null
 var _news_label: Label = null
 var _heat_label: Label = null
@@ -187,8 +222,21 @@ func _ready() -> void:
 			"actor": actor, "base": base,
 			"name": String(meta.get(code, {}).get("name", code)),
 		}
+	# Bloc membership derived from regions.csv actor_id (single source;
+	# e.g. 27 region codes map to the one EU engine actor).
+	for code in _regions.keys():
+		var member_actor := String(_regions[code]["actor"])
+		if member_actor != "":
+			if not _members_by_actor.has(member_actor):
+				_members_by_actor[member_actor] = []
+			(_members_by_actor[member_actor] as Array).append(code)
 	print("MapView: built ", _regions.size(), " regions")
 	_build_actor_labels(world, label_sums)
+
+	_settings = get_node_or_null("/root/Settings")
+	if _settings != null and _settings.has_signal("value_changed"):
+		_settings.value_changed.connect(_on_setting_changed)
+	_apply_ui_scale()
 
 	var layer := CanvasLayer.new()
 	layer.layer = 10
@@ -196,6 +244,31 @@ func _ready() -> void:
 	_bridge = $EngineBridge
 	_build_ui(layer)
 	_apply_state(_send({"type": "get_state"}))
+	if int(_get_setting("guide", "seen_version", 0)) < GUIDE_VERSION:
+		_show_guide()
+
+
+func _get_setting(section: String, key: String, fallback: Variant) -> Variant:
+	if _settings != null and _settings.has_method("get_value"):
+		return _settings.get_value(section, key, fallback)
+	return fallback
+
+
+func _set_setting(section: String, key: String, value: Variant) -> void:
+	if _settings != null and _settings.has_method("set_value"):
+		_settings.set_value(section, key, value)
+
+
+func _actor_of(code: String) -> String:
+	if code == "" or not _regions.has(code):
+		return ""
+	return String(_regions[code]["actor"])
+
+
+func _apply_ui_scale() -> void:
+	var scale := float(_get_setting("display", "ui_scale", 1.0))
+	if scale > 0.0:
+		get_window().content_scale_factor = scale
 
 
 func _apply(code: String) -> void:
@@ -208,7 +281,19 @@ func _apply(code: String) -> void:
 		base = _actor_display[actor]
 	var fill := base
 	var border := BORDER
-	if code == _selected:
+	# Actor blocs (EU = 27 regions) highlight as one fill; the hot
+	# border stays on the single picked member ring so the exact
+	# region under the cursor remains readable. Neutral regions
+	# (actor == "") fall back to plain region-level state.
+	if actor != "" and actor == _selected_actor:
+		fill = base.lightened(0.45)
+		if code == _selected:
+			border = BORDER_HOT
+	elif actor != "" and actor == _hovered_actor:
+		fill = base.lightened(0.25)
+		if code == _hovered:
+			border = BORDER_HOT
+	elif code == _selected:
 		fill = base.lightened(0.45)
 		border = BORDER_HOT
 	elif code == _hovered:
@@ -218,6 +303,19 @@ func _apply(code: String) -> void:
 		(poly as Polygon2D).color = fill
 	for line in reg["lines"]:
 		(line as Line2D).default_color = border
+
+
+func _apply_actor(actor: String) -> void:
+	if actor == "" or not _members_by_actor.has(actor):
+		return
+	for code in _members_by_actor[actor]:
+		_apply(code)
+
+
+func _apply_group(code: String) -> void:
+	# Re-apply the picked region plus every member of its actor bloc.
+	_apply(code)
+	_apply_actor(_actor_of(code))
 
 
 func _pick(point: Vector2) -> String:
@@ -234,23 +332,135 @@ func _pick(point: Vector2) -> String:
 	return ""
 
 
-func _process(_delta: float) -> void:
-	var hit := _pick(get_global_mouse_position())
-	if hit != _hovered:
-		var old := _hovered
-		_hovered = hit
-		_apply(old)
-		_apply(_hovered)
-		_refresh_info()
-	# World-space labels: counter-scale so text stays constant screen size.
+func _pointer_over_ui() -> bool:
+	var screen_pos := get_viewport().get_mouse_position()
+	for panel in _ui_panels:
+		var ctrl := panel as Control
+		if ctrl != null and ctrl.visible and ctrl.get_global_rect().has_point(screen_pos):
+			return true
+	return false
+
+
+func _camera_dragging() -> bool:
 	var cam := get_viewport().get_camera_2d()
+	return cam != null and cam.has_method("is_dragging") and bool(cam.is_dragging())
+
+
+func _update_tooltip() -> void:
+	if _tooltip == null:
+		return
+	var show_tip := _hovered != "" and not _pointer_over_ui() and not _camera_dragging()
+	_tooltip.visible = show_tip
+	if not show_tip:
+		return
+	var mouse := get_viewport().get_mouse_position()
+	var pos := mouse + Vector2(16, 18)
+	var view_size := get_viewport_rect().size
+	if pos.x + _tooltip.size.x > view_size.x:
+		pos.x = mouse.x - _tooltip.size.x - 12.0
+	if pos.y + _tooltip.size.y > view_size.y:
+		pos.y = mouse.y - _tooltip.size.y - 12.0
+	_tooltip.position = pos
+
+
+func _refresh_tooltip_text() -> void:
+	if _tooltip == null or _hovered == "" or not _regions.has(_hovered):
+		return
+	var reg: Dictionary = _regions[_hovered]
+	var txt := "%s (%s)" % [String(reg["name"]), _hovered]
+	if _hovered_actor != "":
+		txt += "\n%s" % ACTOR_NAMES.get(_hovered_actor, _hovered_actor)
+		var members: Array = _members_by_actor.get(_hovered_actor, [])
+		if members.size() > 1:
+			txt += " - %d regions, click to select bloc" % members.size()
+	_tooltip.text = txt
+
+
+func _process(_delta: float) -> void:
+	var cam := get_viewport().get_camera_2d()
+	var cam_pos := cam.position if cam != null else Vector2.ZERO
+	var cam_zoom := cam.zoom.x if cam != null else 1.0
+	var mouse_screen := get_viewport().get_mouse_position()
+	var pick_stale := (
+		mouse_screen != _last_pick_mouse
+		or cam_pos != _last_pick_cam_pos
+		or cam_zoom != _last_pick_zoom)
+	if pick_stale:
+		_last_pick_mouse = mouse_screen
+		_last_pick_cam_pos = cam_pos
+		_last_pick_zoom = cam_zoom
+		var hit := "" if _pointer_over_ui() else _pick(get_global_mouse_position())
+		if hit != _hovered:
+			var old := _hovered
+			var old_actor := _hovered_actor
+			_hovered = hit
+			_hovered_actor = _actor_of(hit)
+			_apply_group(old)
+			_apply_actor(old_actor)
+			_apply_group(_hovered)
+			_apply_actor(_hovered_actor)
+			_refresh_tooltip_text()
+			_refresh_info()
+	if not _pressing and not _camera_dragging():
+		var want_hand := _hovered_actor != ""
+		if want_hand != _cursor_hand:
+			_cursor_hand = want_hand
+			Input.set_default_cursor_shape(
+				Input.CURSOR_POINTING_HAND if want_hand else Input.CURSOR_ARROW)
+	_update_tooltip()
+	# World-space labels: counter-scale so text stays constant screen size.
 	if cam != null:
 		var s := 1.0 / cam.zoom.x
 		for node in _actor_labels.values():
 			(node as Node2D).scale = Vector2(s, s)
 
 
+func _clear_selection() -> void:
+	var old := _selected
+	var old_actor := _selected_actor
+	_selected = ""
+	_selected_actor = ""
+	_apply_group(old)
+	_apply_actor(old_actor)
+	_refresh_info()
+
+
+func _select_partner(actor: String) -> void:
+	if actor == "" or actor == _you() or _partner_opt == null:
+		return
+	var opts: Array = []
+	for a in _actors:
+		if a != _you():
+			opts.append(a)
+	var idx := opts.find(actor)
+	if idx >= 0:
+		_partner_opt.select(idx)
+		_sync_slider_to_state()
+		_refresh_heat_matrix_label()
+
+
+func _on_actor_chosen(actor: String) -> void:
+	_select_partner(actor)
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_help"):
+		_toggle_guide()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("deselect"):
+		if _settings_panel != null and _settings_panel.visible:
+			_settings_panel.hide()
+		elif _help_panel != null and _help_panel.visible:
+			_help_panel.hide()
+		else:
+			_clear_selection()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("end_turn"):
+		_on_end_turn_pressed()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
@@ -259,15 +469,21 @@ func _unhandled_input(event: InputEvent) -> void:
 				_press_screen = mb.position
 			elif _pressing:
 				_pressing = false
-				if mb.position.distance_to(_press_screen) < 6.0:
+				if mb.position.distance_to(_press_screen) < 6.0 and not _pointer_over_ui():
 					var old := _selected
+					var old_actor := _selected_actor
 					_selected = _pick(get_global_mouse_position())
-					_apply(old)
-					_apply(_selected)
+					_selected_actor = _actor_of(_selected)
+					_apply_group(old)
+					_apply_actor(old_actor)
+					_apply_group(_selected)
+					_apply_actor(_selected_actor)
 					if _selected != "":
 						var reg: Dictionary = _regions[_selected]
 						print("selected: ", _selected, " (", reg["name"], ") actor=", reg["actor"] if reg["actor"] != "" else "-")
+						_on_actor_chosen(_selected_actor)
 					_refresh_info()
+					_refresh_tooltip_text()
 
 
 func _build_actor_labels(world: Node2D, sums: Dictionary) -> void:
@@ -293,17 +509,52 @@ func _build_actor_labels(world: Node2D, sums: Dictionary) -> void:
 func _mk_label(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
+	if _theme != null:
+		label.theme = _theme
 	return label
 
 
-func _build_ui(layer: CanvasLayer) -> void:
-	var help := _mk_label("Right/middle-drag pan - wheel zoom - hover highlights, click selects")
-	help.position = Vector2(12, 6)
-	layer.add_child(help)
+func _make_theme() -> Theme:
+	var theme := Theme.new()
+	var panel_bg := StyleBoxFlat.new()
+	panel_bg.bg_color = Color(0.09, 0.07, 0.05, 0.94)
+	panel_bg.border_color = Color(0.72, 0.58, 0.28, 1.0)
+	panel_bg.set_border_width_all(1)
+	panel_bg.set_corner_radius_all(6)
+	theme.set_stylebox("panel", "PanelContainer", panel_bg)
+	for state in ["normal", "hover", "pressed", "focus"]:
+		var btn := StyleBoxFlat.new()
+		btn.bg_color = Color(0.16, 0.12, 0.08, 1.0) if state == "normal" else Color(0.24, 0.18, 0.11, 1.0)
+		btn.border_color = Color(0.72, 0.58, 0.28, 1.0)
+		btn.set_border_width_all(1)
+		btn.set_corner_radius_all(4)
+		btn.content_margin_left = 8
+		btn.content_margin_right = 8
+		btn.content_margin_top = 4
+		btn.content_margin_bottom = 4
+		theme.set_stylebox(state, "Button", btn)
+		theme.set_stylebox(state, "OptionButton", btn)
+	theme.set_color("font_color", "Label", Color(0.92, 0.90, 0.85))
+	theme.set_color("font_color", "Button", Color(0.95, 0.92, 0.85))
+	theme.set_color("font_color", "OptionButton", Color(0.95, 0.92, 0.85))
+	theme.set_color("font_color", "CheckBox", Color(0.92, 0.90, 0.85))
+	theme.set_font_size("font_size", "Label", 14)
+	theme.set_font_size("font_size", "Button", 14)
+	theme.set_font_size("font_size", "OptionButton", 14)
+	theme.set_font_size("font_size", "CheckBox", 14)
+	return theme
 
+
+func _themed(ctrl: Control) -> Control:
+	if _theme != null:
+		ctrl.theme = _theme
+	return ctrl
+
+
+func _margin_panel(layer: CanvasLayer, min_width: float) -> Array:
 	var panel := PanelContainer.new()
-	panel.position = Vector2(12, 34)
-	panel.custom_minimum_size = Vector2(252, 0)
+	_themed(panel)
+	panel.custom_minimum_size = Vector2(min_width, 0)
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 10)
@@ -312,6 +563,54 @@ func _build_ui(layer: CanvasLayer) -> void:
 	margin.add_child(vbox)
 	panel.add_child(margin)
 	layer.add_child(panel)
+	_ui_panels.append(panel)
+	return [panel, vbox]
+
+
+func _anchor_panel(panel: PanelContainer, preset: Control.LayoutPreset,
+		offset_left: float, offset_top: float, offset_right: float, offset_bottom: float) -> void:
+	panel.set_anchors_preset(preset)
+	panel.offset_left = offset_left
+	panel.offset_top = offset_top
+	panel.offset_right = offset_right
+	panel.offset_bottom = offset_bottom
+	panel.reset_size()
+
+
+func _build_ui(layer: CanvasLayer) -> void:
+	_theme = _make_theme()
+
+	var top_data := _margin_panel(layer, 0)
+	var top_panel := top_data[0] as PanelContainer
+	top_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top_panel.offset_bottom = 54
+	var top_hbox := HBoxContainer.new()
+	top_hbox.add_theme_constant_override("separation", 8)
+	(top_panel.get_child(0).get_child(0) as Container).add_child(top_hbox)
+	var title := _mk_label("RETAILIATE - trade war")
+	top_hbox.add_child(title)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_hbox.add_child(spacer)
+	var help_btn := Button.new()
+	_themed(help_btn)
+	help_btn.text = "Help (H)"
+	help_btn.tooltip_text = "Open the introductory guide and controls list"
+	help_btn.pressed.connect(_toggle_guide)
+	top_hbox.add_child(help_btn)
+	var settings_btn := Button.new()
+	_themed(settings_btn)
+	settings_btn.text = "Settings"
+	settings_btn.tooltip_text = "Camera, difficulty default, display and assistance settings"
+	settings_btn.pressed.connect(func() -> void:
+		_sync_settings_panel()
+		if _settings_panel != null:
+			_settings_panel.visible = not _settings_panel.visible)
+	top_hbox.add_child(settings_btn)
+
+	var panel_data := _margin_panel(layer, 252)
+	var panel := panel_data[0] as PanelContainer
+	var vbox := panel_data[1] as VBoxContainer
 
 	vbox.add_child(_mk_label("Decision panel (M2 engine)"))
 	vbox.add_child(_mk_label("You control:"))
@@ -319,16 +618,19 @@ func _build_ui(layer: CanvasLayer) -> void:
 	for a in _actors:
 		_you_opt.add_item("%s - %s" % [a, ACTOR_NAMES.get(a, a)])
 	_you_opt.item_selected.connect(_on_you_changed)
+	_you_opt.tooltip_text = "Actor you control this game"
 	vbox.add_child(_you_opt)
 
 	vbox.add_child(_mk_label("Partner:"))
 	_partner_opt = OptionButton.new()
 	_rebuild_partner_options()
+	_partner_opt.tooltip_text = "Actor your tariff targets - or click that actor on the map"
 	vbox.add_child(_partner_opt)
 
 	vbox.add_child(_mk_label("Sector:"))
 	_sector_opt = OptionButton.new()
 	_rebuild_sector_options()
+	_sector_opt.tooltip_text = "Trade sector the tariff applies to"
 	vbox.add_child(_sector_opt)
 
 	vbox.add_child(_mk_label("Tariff level:"))
@@ -338,48 +640,75 @@ func _build_ui(layer: CanvasLayer) -> void:
 	_tariff_slider.step = 0.05
 	_tariff_slider.value = 0.1
 	_tariff_slider.value_changed.connect(_on_tariff_value_changed)
+	_tariff_slider.tooltip_text = "Tariff level for the selected partner and sector"
 	vbox.add_child(_tariff_slider)
 	_tariff_value_label = _mk_label("10%")
 	vbox.add_child(_tariff_value_label)
 
 	var set_btn := Button.new()
+	_themed(set_btn)
 	set_btn.text = "Set tariff (queued)"
+	set_btn.tooltip_text = "Queue this tariff - it applies when the turn ends"
 	set_btn.pressed.connect(_on_set_tariff_pressed)
 	vbox.add_child(set_btn)
 	var end_btn := Button.new()
+	_themed(end_btn)
 	end_btn.text = "End turn"
+	end_btn.tooltip_text = "End the turn: AI actors react to all queued tariffs (Enter)"
 	end_btn.pressed.connect(_on_end_turn_pressed)
+	var end_style := StyleBoxFlat.new()
+	end_style.bg_color = Color(0.45, 0.32, 0.10, 1.0)
+	end_style.border_color = Color(0.95, 0.78, 0.35, 1.0)
+	end_style.set_border_width_all(2)
+	end_style.set_corner_radius_all(4)
+	end_style.content_margin_left = 8
+	end_style.content_margin_right = 8
+	end_style.content_margin_top = 5
+	end_style.content_margin_bottom = 5
+	end_btn.add_theme_stylebox_override("normal", end_style)
 	vbox.add_child(end_btn)
 	var reset_btn := Button.new()
+	_themed(reset_btn)
 	reset_btn.text = "Reset game"
+	reset_btn.tooltip_text = "Restart the game from turn 1 (asks first unless disabled in Settings)"
 	reset_btn.pressed.connect(_on_reset_pressed)
+	reset_btn.add_theme_color_override("font_color", Color(0.95, 0.55, 0.45))
 	vbox.add_child(reset_btn)
 
-	vbox.add_child(_mk_label("Opponents:"))
-	_opponent_opt = OptionButton.new()
-	_opponent_opt.add_item("Classical roster")
-	_opponent_opt.add_item("Learned (Hard checkpoint)")
-	vbox.add_child(_opponent_opt)
+	vbox.add_child(_mk_label("Difficulty:"))
+	_difficulty_opt = OptionButton.new()
+	for d in DIFFICULTIES:
+		_difficulty_opt.add_item(String(DIFFICULTY_LABELS[d]).split(" - ")[0])
+	var saved_difficulty := String(_get_setting("gameplay", "difficulty", "normal"))
+	var diff_idx := DIFFICULTIES.find(saved_difficulty)
+	_difficulty_opt.select(diff_idx if diff_idx >= 0 else 1)
+	_difficulty_opt.tooltip_text = "Opponent strength - applies from your next End Turn"
+	_difficulty_opt.item_selected.connect(_on_difficulty_changed)
+	vbox.add_child(_difficulty_opt)
+	_difficulty_desc = _mk_label(DIFFICULTY_LABELS.get(_difficulty(), ""))
+	_difficulty_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_difficulty_desc.custom_minimum_size = Vector2(232, 0)
+	vbox.add_child(_difficulty_desc)
 	_spectator_check = CheckBox.new()
-	_spectator_check.text = "Spectator mode (AI vs AI, classical only in v1)"
+	_themed(_spectator_check)
+	_spectator_check.text = "Spectator mode (AI vs AI)"
+	_spectator_check.tooltip_text = "Watch the AI play itself - classical roster only in v1"
+	_spectator_check.button_pressed = bool(_get_setting("gameplay", "spectator", false))
+	_spectator_check.toggled.connect(_on_spectator_toggled)
 	vbox.add_child(_spectator_check)
+	_difficulty_opt.disabled = _spectator_check.button_pressed
+	if _spectator_check.button_pressed:
+		_difficulty_desc.text = "Spectator uses the classical roster (v1)."
 
 	_status_label = _mk_label("Waiting for engine...")
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_label.custom_minimum_size = Vector2(232, 0)
 	vbox.add_child(_status_label)
 
-	var metrics_panel := PanelContainer.new()
-	metrics_panel.position = Vector2(860, 34)
-	metrics_panel.custom_minimum_size = Vector2(280, 0)
-	var m_margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		m_margin.add_theme_constant_override("margin_" + side, 10)
-	var m_vbox := VBoxContainer.new()
+	var metrics_data := _margin_panel(layer, 280)
+	var metrics_panel := metrics_data[0] as PanelContainer
+	var m_vbox := metrics_data[1] as VBoxContainer
 	m_vbox.add_theme_constant_override("separation", 4)
-	m_margin.add_child(m_vbox)
-	metrics_panel.add_child(m_margin)
-	layer.add_child(metrics_panel)
 	m_vbox.add_child(_mk_label("Metrics"))
 	m_vbox.add_child(_mk_label("Heat tint = your tariffs vs each actor."))
 	for a in _actors:
@@ -391,21 +720,228 @@ func _build_ui(layer: CanvasLayer) -> void:
 	_heat_label = _mk_label("")
 	_heat_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	m_vbox.add_child(_heat_label)
-	m_vbox.add_child(_mk_label("Advisor:"))
+	_advisor_heading = _mk_label("Advisor:")
+	m_vbox.add_child(_advisor_heading)
 	_advisor_label = _mk_label("")
 	_advisor_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_advisor_label.custom_minimum_size = Vector2(260, 0)
 	m_vbox.add_child(_advisor_label)
-	m_vbox.add_child(_mk_label("News:"))
+	_news_heading = _mk_label("News:")
+	m_vbox.add_child(_news_heading)
 	_news_label = _mk_label("")
 	_news_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_news_label.custom_minimum_size = Vector2(260, 0)
 	m_vbox.add_child(_news_label)
 
 	_info_label = _mk_label("")
-	_info_label.position = Vector2(12, 612)
+	_info_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_info_label.offset_left = 12
+	_info_label.offset_top = -30
+	_info_label.offset_right = 900
+	_info_label.offset_bottom = -8
 	layer.add_child(_info_label)
+
+	_tooltip = _mk_label("")
+	_tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tooltip.visible = false
+	var tip_bg := StyleBoxFlat.new()
+	tip_bg.bg_color = Color(0.07, 0.06, 0.04, 0.92)
+	tip_bg.border_color = Color(0.72, 0.58, 0.28, 1.0)
+	tip_bg.set_border_width_all(1)
+	tip_bg.set_corner_radius_all(4)
+	tip_bg.content_margin_left = 6
+	tip_bg.content_margin_right = 6
+	tip_bg.content_margin_top = 4
+	tip_bg.content_margin_bottom = 4
+	_tooltip.add_theme_stylebox_override("normal", tip_bg)
+	layer.add_child(_tooltip)
+
+	_confirm_reset = ConfirmationDialog.new()
+	_confirm_reset.title = "Reset game?"
+	_confirm_reset.dialog_text = "Restart from turn 1? Queued tariffs and progress will be lost."
+	_confirm_reset.ok_button_text = "Reset"
+	_confirm_reset.cancel_button_text = "Cancel"
+	_confirm_reset.confirmed.connect(_do_reset)
+	layer.add_child(_confirm_reset)
+
+	_build_settings_panel(layer)
+	_build_help_panel(layer)
+	_apply_advisor_visibility()
+	_apply_opponent_selection()
+	_anchor_panel(panel, Control.PRESET_TOP_LEFT, 12, 62, 12, 62)
+	_anchor_panel(metrics_panel, Control.PRESET_TOP_RIGHT, -292, 62, -12, 62)
 	_refresh_info()
+
+
+func _slider_row(parent: Container, text: String, min_v: float, max_v: float,
+		step: float, value: float, tooltip: String) -> HSlider:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var label := _mk_label(text)
+	label.custom_minimum_size = Vector2(150, 0)
+	row.add_child(label)
+	var slider := HSlider.new()
+	slider.min_value = min_v
+	slider.max_value = max_v
+	slider.step = step
+	slider.value = value
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.tooltip_text = tooltip
+	row.add_child(slider)
+	parent.add_child(row)
+	return slider
+
+
+func _check_row(parent: Container, text: String, pressed: bool, tooltip: String) -> CheckBox:
+	var check := CheckBox.new()
+	_themed(check)
+	check.text = text
+	check.button_pressed = pressed
+	check.tooltip_text = tooltip
+	parent.add_child(check)
+	return check
+
+
+func _build_settings_panel(layer: CanvasLayer) -> void:
+	var data := _margin_panel(layer, 360)
+	_settings_panel = data[0] as PanelContainer
+	var vbox := data[1] as VBoxContainer
+	_settings_panel.visible = false
+	vbox.add_child(_mk_label("Settings (saved automatically)"))
+	_set_pan_slider = _slider_row(vbox, "Pan speed", 0.2, 2.5, 0.1,
+		float(_get_setting("camera", "pan_speed", 1.0)), "Keyboard and edge pan speed")
+	_set_pan_slider.value_changed.connect(_on_set_pan_speed)
+	_set_zoom_slider = _slider_row(vbox, "Zoom speed", 0.2, 2.5, 0.1,
+		float(_get_setting("camera", "zoom_speed", 1.0)), "Wheel zoom step and + / - zoom rate")
+	_set_zoom_slider.value_changed.connect(_on_set_zoom_speed)
+	_set_ui_scale_slider = _slider_row(vbox, "UI scale", 0.8, 1.6, 0.05,
+		float(_get_setting("display", "ui_scale", 1.0)), "Scales the whole interface text and panels")
+	_set_ui_scale_slider.value_changed.connect(_on_set_ui_scale)
+	_set_smoothing_check = _check_row(vbox, "Smooth camera motion",
+		bool(_get_setting("camera", "smoothing", true)), "Ease pan/zoom instead of snapping (off = reduce motion)")
+	_set_smoothing_check.toggled.connect(func(pressed: bool) -> void:
+		_set_setting("camera", "smoothing", pressed))
+	_set_edge_pan_check = _check_row(vbox, "Edge pan (mouse at screen edge)",
+		bool(_get_setting("camera", "edge_pan", false)), "Pan when the cursor touches a screen edge")
+	_set_edge_pan_check.toggled.connect(func(pressed: bool) -> void:
+		_set_setting("camera", "edge_pan", pressed))
+	vbox.add_child(_mk_label("Default difficulty (applies next turn):"))
+	_set_difficulty_opt = OptionButton.new()
+	for d in DIFFICULTIES:
+		_set_difficulty_opt.add_item(String(DIFFICULTY_LABELS[d]).split(" - ")[0])
+	var diff_idx := DIFFICULTIES.find(String(_get_setting("gameplay", "difficulty", "normal")))
+	_set_difficulty_opt.select(diff_idx if diff_idx >= 0 else 1)
+	_set_difficulty_opt.tooltip_text = "Starting difficulty for new turns"
+	_set_difficulty_opt.item_selected.connect(func(index: int) -> void:
+		_set_setting("gameplay", "difficulty", String(DIFFICULTIES[clampi(index, 0, DIFFICULTIES.size() - 1)])))
+	vbox.add_child(_set_difficulty_opt)
+	_set_advisor_check = _check_row(vbox, "Advisor hints and news",
+		bool(_get_setting("assistance", "advisor_hints", true)),
+		"Assistance only - hiding hints does not change AI strength")
+	_set_advisor_check.toggled.connect(func(pressed: bool) -> void:
+		_set_setting("assistance", "advisor_hints", pressed))
+	_set_confirm_reset_check = _check_row(vbox, "Confirm before resetting the game",
+		bool(_get_setting("gameplay", "confirm_reset", true)), "Ask before discarding the current game")
+	_set_confirm_reset_check.toggled.connect(func(pressed: bool) -> void:
+		_set_setting("gameplay", "confirm_reset", pressed))
+	var reset_btn := Button.new()
+	_themed(reset_btn)
+	reset_btn.text = "Reset all settings to defaults"
+	reset_btn.pressed.connect(func() -> void:
+		if _settings != null and _settings.has_method("reset_defaults"):
+			_settings.reset_defaults())
+	vbox.add_child(reset_btn)
+	var close_btn := Button.new()
+	_themed(close_btn)
+	close_btn.text = "Close"
+	close_btn.pressed.connect(func() -> void: _settings_panel.hide())
+	vbox.add_child(close_btn)
+	_anchor_panel(_settings_panel, Control.PRESET_CENTER, -190, -200, 190, 200)
+
+
+func _on_set_pan_speed(value: float) -> void:
+	_set_setting("camera", "pan_speed", value)
+
+
+func _on_set_zoom_speed(value: float) -> void:
+	_set_setting("camera", "zoom_speed", value)
+
+
+func _on_set_ui_scale(value: float) -> void:
+	_set_setting("display", "ui_scale", value)
+
+
+func _sync_settings_panel() -> void:
+	if _set_pan_slider != null:
+		_set_pan_slider.set_value_no_signal(float(_get_setting("camera", "pan_speed", 1.0)))
+	if _set_zoom_slider != null:
+		_set_zoom_slider.set_value_no_signal(float(_get_setting("camera", "zoom_speed", 1.0)))
+	if _set_ui_scale_slider != null:
+		_set_ui_scale_slider.set_value_no_signal(float(_get_setting("display", "ui_scale", 1.0)))
+	if _set_smoothing_check != null:
+		_set_smoothing_check.set_pressed_no_signal(bool(_get_setting("camera", "smoothing", true)))
+	if _set_edge_pan_check != null:
+		_set_edge_pan_check.set_pressed_no_signal(bool(_get_setting("camera", "edge_pan", false)))
+	if _set_advisor_check != null:
+		_set_advisor_check.set_pressed_no_signal(bool(_get_setting("assistance", "advisor_hints", true)))
+	if _set_confirm_reset_check != null:
+		_set_confirm_reset_check.set_pressed_no_signal(bool(_get_setting("gameplay", "confirm_reset", true)))
+	if _set_difficulty_opt != null:
+		var idx := DIFFICULTIES.find(String(_get_setting("gameplay", "difficulty", "normal")))
+		_set_difficulty_opt.select(idx if idx >= 0 else 1)
+
+
+func _build_help_panel(layer: CanvasLayer) -> void:
+	var data := _margin_panel(layer, 540)
+	_help_panel = data[0] as PanelContainer
+	var vbox := data[1] as VBoxContainer
+	_help_panel.visible = false
+	vbox.add_child(_mk_label("Getting started"))
+	var body := _mk_label("1. Choose who you control, a Partner, and a Sector.\n2. Set the tariff level, then \"Set tariff (queued)\".\n3. Press \"End turn\" (Enter) - the AI actors react; read Advisor, News and Metrics for the result.\n\nClicking an actor on the map selects the whole bloc and sets it as Partner. The European Union is one bloc: click any member country (Germany, France, ...) to select all of it at once.\n\nDrag to pan, wheel to zoom. Hovering a region shows its name and actor.")
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.custom_minimum_size = Vector2(500, 0)
+	vbox.add_child(body)
+	_help_controls_label = _mk_label("")
+	_help_controls_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_help_controls_label.custom_minimum_size = Vector2(500, 0)
+	vbox.add_child(_help_controls_label)
+	_guide_dont_show = _check_row(vbox, "Don't show this again", false, "Hide this guide on the next launches")
+	var close_btn := Button.new()
+	_themed(close_btn)
+	close_btn.text = "Close"
+	close_btn.tooltip_text = "Close this guide (Esc)"
+	close_btn.pressed.connect(_on_guide_closed)
+	vbox.add_child(close_btn)
+	_anchor_panel(_help_panel, Control.PRESET_CENTER, -280, -220, 280, 220)
+
+
+func _show_guide() -> void:
+	if _help_panel == null:
+		return
+	if _help_controls_label != null:
+		var lines: Array = [
+			"Mouse: drag pan (left/right/middle) - wheel zoom - click select actor",
+		]
+		if _settings != null and _settings.has_method("controls_lines"):
+			lines.append_array(_settings.controls_lines())
+		_help_controls_label.text = "Controls:\n" + "\n".join(PackedStringArray(lines))
+	_help_panel.visible = true
+
+
+func _toggle_guide() -> void:
+	if _help_panel == null:
+		return
+	if _help_panel.visible:
+		_help_panel.hide()
+	else:
+		_show_guide()
+
+
+func _on_guide_closed() -> void:
+	if _guide_dont_show != null and _guide_dont_show.button_pressed:
+		_set_setting("guide", "seen_version", GUIDE_VERSION)
+	if _help_panel != null:
+		_help_panel.hide()
 
 
 func _you() -> String:
@@ -568,16 +1104,32 @@ func _apply_state(state: Dictionary) -> void:
 func _refresh_info() -> void:
 	if _info_label == null:
 		return
-	var code := _selected if _selected != "" else _hovered
-	if code == "":
-		_info_label.text = "Hover a region for its name - click to select."
+	if _selected_actor != "":
+		var members: Array = _members_by_actor.get(_selected_actor, [])
+		var txt := "Selected: %s (%s)" % [ACTOR_NAMES.get(_selected_actor, _selected_actor), _selected_actor]
+		if members.size() > 1:
+			txt += " - %d regions" % members.size()
+		if _selected != "" and members.size() > 1:
+			txt += " - clicked %s (%s)" % [String(_regions[_selected]["name"]), _selected]
+		if _selected_actor != _you():
+			txt += " - set as Partner"
+		_info_label.text = txt
 		return
-	var reg: Dictionary = _regions.get(code, {})
-	var actor := String(reg.get("actor", ""))
-	var txt := "%s (%s)" % [String(reg.get("name", code)), code]
-	if actor != "":
-		txt += " - actor %s (%s)" % [actor, ACTOR_NAMES.get(actor, actor)]
-	_info_label.text = ("Selected: " if _selected != "" else "Hover: ") + txt
+	if _selected != "":
+		var reg: Dictionary = _regions.get(_selected, {})
+		_info_label.text = "Selected: %s (%s)" % [String(reg.get("name", _selected)), _selected]
+		return
+	if _hovered == "":
+		_info_label.text = "Drag to pan - wheel or + / - to zoom - hover a region, click to select its actor (EU selects the whole bloc)."
+		return
+	var hover_reg: Dictionary = _regions.get(_hovered, {})
+	var txt := "%s (%s)" % [String(hover_reg.get("name", _hovered)), _hovered]
+	if _hovered_actor != "":
+		txt += " - %s (%s)" % [ACTOR_NAMES.get(_hovered_actor, _hovered_actor), _hovered_actor]
+		var members: Array = _members_by_actor.get(_hovered_actor, [])
+		if members.size() > 1:
+			txt += " - click to select the %d-region bloc" % members.size()
+	_info_label.text = "Hover: " + txt
 
 
 func _on_you_changed(_index: int) -> void:
@@ -628,16 +1180,72 @@ func _refresh_advisor_news() -> void:
 		_news_label.text = lines.strip_edges()
 
 
+func _difficulty() -> String:
+	if _difficulty_opt == null:
+		return String(_get_setting("gameplay", "difficulty", "normal"))
+	var idx := clampi(_difficulty_opt.selected, 0, DIFFICULTIES.size() - 1)
+	return String(DIFFICULTIES[idx])
+
+
 func _apply_opponent_selection() -> void:
 	if _bridge == null:
 		return
-	if _opponent_opt != null and _opponent_opt.selected == 1 and not (_spectator_check != null and _spectator_check.button_pressed):
-		_bridge.set("opponent_core", "learned")
-		_bridge.set("learned_checkpoint", LEARNED_CHECKPOINT)
-	else:
-		# Spectator mode is classical-only in v1 (questions.md 8.7).
-		_bridge.set("opponent_core", "")
+	_bridge.set("opponent_core", "")
+	if _spectator_check != null and _spectator_check.button_pressed:
+		# Spectator mode is classical-only in v1 (questions.md 8.7):
+		# empty difficulty keeps the per-actor classical roster.
+		_bridge.set("difficulty", "")
 		_bridge.set("learned_checkpoint", "")
+		return
+	var difficulty := _difficulty()
+	_bridge.set("difficulty", difficulty)
+	_bridge.set("learned_checkpoint", LEARNED_CHECKPOINT if difficulty == "hard" else "")
+
+
+func _on_difficulty_changed(index: int) -> void:
+	var difficulty := String(DIFFICULTIES[clampi(index, 0, DIFFICULTIES.size() - 1)])
+	if _difficulty_desc != null:
+		_difficulty_desc.text = DIFFICULTY_LABELS.get(difficulty, "")
+	_set_setting("gameplay", "difficulty", difficulty)
+	_apply_opponent_selection()
+
+
+func _on_spectator_toggled(pressed: bool) -> void:
+	_set_setting("gameplay", "spectator", pressed)
+	if _difficulty_opt != null:
+		_difficulty_opt.disabled = pressed
+	if _difficulty_desc != null:
+		if pressed:
+			_difficulty_desc.text = "Spectator uses the classical roster (v1)."
+		else:
+			_difficulty_desc.text = DIFFICULTY_LABELS.get(_difficulty(), "")
+	_apply_opponent_selection()
+
+
+func _on_setting_changed(section: String, key: String, _value: Variant) -> void:
+	if section == "display" and key == "ui_scale":
+		_apply_ui_scale()
+	elif section == "assistance" and key == "advisor_hints":
+		_apply_advisor_visibility()
+	elif section == "gameplay" and key == "difficulty" and _difficulty_opt != null:
+		var idx := DIFFICULTIES.find(String(_value))
+		if idx >= 0 and _difficulty_opt.selected != idx:
+			_difficulty_opt.select(idx)
+			if _difficulty_desc != null and not (_spectator_check != null and _spectator_check.button_pressed):
+				_difficulty_desc.text = DIFFICULTY_LABELS.get(String(_value), "")
+		_apply_opponent_selection()
+	elif section == "gameplay" and key == "spectator" and _spectator_check != null:
+		if _spectator_check.button_pressed != bool(_value):
+			_spectator_check.set_pressed_no_signal(bool(_value))
+			_on_spectator_toggled(bool(_value))
+	_sync_settings_panel()
+
+
+func _apply_advisor_visibility() -> void:
+	var show := bool(_get_setting("assistance", "advisor_hints", true))
+	for node in [_advisor_heading, _advisor_label, _news_heading, _news_label]:
+		if node != null:
+			(node as Control).visible = show
 
 
 func _on_end_turn_pressed() -> void:
@@ -652,6 +1260,13 @@ func _on_end_turn_pressed() -> void:
 
 
 func _on_reset_pressed() -> void:
+	if bool(_get_setting("gameplay", "confirm_reset", true)) and _confirm_reset != null:
+		_confirm_reset.popup_centered()
+	else:
+		_do_reset()
+
+
+func _do_reset() -> void:
 	var resp := _send({"type": "reset", "actor": _you()})
 	if not resp.is_empty():
 		_apply_state(resp)

@@ -17,12 +17,19 @@ const ENGINE_SCRIPT := "res://../src/tradewar/engine/multi_country.py"
 ## classical core for every AI actor. Empty = classical roster.
 var opponent_core := ""
 var learned_checkpoint := ""
+## Difficulty preset name (easy/normal/hard; see
+## configs/agents/classical_roster.json). When set it takes
+## precedence over opponent_core in the engine.
+var difficulty := ""
 
 
 func request(payload: Dictionary) -> Dictionary:
-	if opponent_core != "":
+	if difficulty != "" or opponent_core != "":
 		payload = payload.duplicate()
-		payload["opponent_core"] = opponent_core
+		if difficulty != "":
+			payload["difficulty"] = difficulty
+		elif opponent_core != "":
+			payload["opponent_core"] = opponent_core
 		if learned_checkpoint != "":
 			payload["learned_checkpoint"] = learned_checkpoint
 	var file := FileAccess.open(REQUEST_PATH, FileAccess.WRITE)

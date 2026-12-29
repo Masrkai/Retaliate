@@ -679,13 +679,19 @@ def apply_actions(state, actions_by_actor, cfg):
     return state
 
 
-def _default_agent_actions(state, cfg, exclude, opponent_core=None, learned_checkpoint=None):
+def _default_agent_actions(state, cfg, exclude, opponent_core=None,
+                           learned_checkpoint=None, difficulty=None):
     """Registered agents decide for all actors except `exclude` (None = spectator).
 
-    Default is the classical roster. ``opponent_core="learned"`` with a
-    checkpoint path seats the learned core (M6 bridge wiring) behind
-    the same contracts; the checkpoint is loaded lazily here so the
-    stdlib file protocol stays importable without JAX installed.
+    Default is the classical roster. ``difficulty`` names a preset in
+    ``configs/agents/classical_roster.json`` (easy/normal/hard/expert;
+    canonical table in docs/components/agent.md section 5) and takes
+    precedence over ``opponent_core``. A learned preset loads its
+    roster checkpoint unless ``learned_checkpoint`` overrides it.
+    ``opponent_core="learned"`` with a checkpoint path seats the
+    learned core (M6 bridge wiring) behind the same contracts; the
+    checkpoint is loaded lazily here so the stdlib file protocol
+    stays importable without JAX installed.
     """
     src = str(REPO_ROOT / "src")
     if src not in sys.path:
@@ -693,8 +699,26 @@ def _default_agent_actions(state, cfg, exclude, opponent_core=None, learned_chec
     from tradewar.agents.registry import build_composition, load_roster
     from tradewar.game.controller import build_contexts, collect_actions
 
-    composition = build_composition(country_ids(cfg), load_roster(DEFAULT_ROSTER))
-    if opponent_core == "learned":
+    roster = load_roster(DEFAULT_ROSTER)
+    if difficulty is not None:
+        preset = roster.get("difficulty_presets", {}).get(difficulty)
+        if preset is None:
+            raise ValueError(f"unknown difficulty preset: {difficulty}")
+        composition = build_composition(country_ids(cfg), roster, preset=difficulty)
+        if preset.get("core") == "learned":
+            checkpoint = learned_checkpoint or preset.get("checkpoint", "")
+            if not checkpoint:
+                raise ValueError("learned opponent requires learned_checkpoint")
+            from tradewar.agents.learned import set_policy
+            from tradewar.training.policy import load_checkpoint
+
+            set_policy(
+                load_checkpoint(REPO_ROOT / checkpoint,
+                                expected_schema_version=SCHEMA_VERSION)
+            )
+    else:
+        composition = build_composition(country_ids(cfg), roster)
+    if difficulty is None and opponent_core == "learned":
         if not learned_checkpoint:
             raise ValueError("learned opponent requires learned_checkpoint")
         from tradewar.agents.learned import set_policy
@@ -706,7 +730,7 @@ def _default_agent_actions(state, cfg, exclude, opponent_core=None, learned_chec
         )
         for entry in composition.values():
             entry["core"] = "learned"
-    elif opponent_core is not None:
+    elif difficulty is None and opponent_core is not None:
         for entry in composition.values():
             entry["core"] = opponent_core
     rngs = {
@@ -731,6 +755,7 @@ def end_turn(state, payload, cfg, agent_actions=None):
             state, cfg, exclude=payload.get("actor"),
             opponent_core=payload.get("opponent_core"),
             learned_checkpoint=payload.get("learned_checkpoint"),
+            difficulty=payload.get("difficulty"),
         )
         apply_actions(state, ai_actions, cfg)
 

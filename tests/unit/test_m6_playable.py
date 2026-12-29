@@ -136,6 +136,24 @@ class TestBridgeSpectator(unittest.TestCase):
                 self.cfg,
             )
 
+    def test_difficulty_preset_end_turn_advances(self):
+        state = multi_country.initial_state(self.cfg)
+        state = multi_country.handle(
+            state,
+            {"type": "end_turn", "actor": "USA", "difficulty": "easy"},
+            self.cfg,
+        )
+        self.assertEqual(state["turn"], 2)
+
+    def test_unknown_difficulty_fails_loudly(self):
+        state = multi_country.initial_state(self.cfg)
+        with self.assertRaises(ValueError):
+            multi_country.handle(
+                state,
+                {"type": "end_turn", "actor": "USA", "difficulty": "impossible"},
+                self.cfg,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -105,6 +105,18 @@ Whichever is chosen:
 - Small regions (for example dense parts of Europe) need a level-of-detail rule *(target)*: shrink, hide, or abbreviate labels below a zoom threshold, rather than overlapping at world zoom.
 - Camera zoom is clamped between a world-view minimum and a readable maximum; pan is clamped to the map bounds. Edge-pan, if kept, uses the same bounds.
 
+Shipped controls (2026-12-29): left/right/middle-drag pans, wheel zooms
+to cursor, and InputMap actions (registered once by the Settings
+autoload in `godot/scripts/settings_manager.gd`) cover keyboard pan,
+zoom, reset view, end turn, deselect, and the help guide. Hovering a
+region shows a cursor-following tooltip; clicking an actor region
+selects the whole engine actor bloc - all regions sharing one
+`actor_id` in `maps/regions.csv`, so any EU member country selects
+the EU - and sets it as Partner. Settings persist inside the
+`user://` save area; difficulty presets resolve in the engine bridge
+payload (section 7 below) using the levels in
+`docs/components/agent.md` section 5.
+
 ## 6. Proposed Godot layout
 
 Presentation lives in the Godot project, outside the Python package. Layout is a starting point *(proposed)*:
