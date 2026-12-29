@@ -14,6 +14,11 @@ EU27 = {
     "POL", "PRT", "ROU", "SVK", "SVN", "ESP", "SWE",
 }
 ACTORS = {"USA", "CHN", "JPN", "IND", "MEX", "CAN", "BRA"}
+# Project display merge (2026-12-29): ISR is omitted from regions.csv on
+# every regeneration, so the area is identified only as Palestine (PSX).
+# The Godot layer aliases the ISR geometry code to Palestine/PSX for
+# display; geometry rings themselves are unchanged.
+REMOVED_CODES = {"ISR"}
 
 reader = shapefile.Reader("data/natural-earth-spike/50m/ne_50m_admin_0_countries.shp")
 fields = [f[0] for f in reader.fields[1:]]
@@ -32,6 +37,8 @@ for record in reader.iterRecords():
         dupes.append((code, record[i_name], record[i_ne]))
         code = f"NE-{record[i_ne]}"
     seen.add(code)
+    if code in REMOVED_CODES:
+        continue
     if code in EU27:
         actor = "EU"
     elif code in ACTORS:

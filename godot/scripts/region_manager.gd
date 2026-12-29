@@ -24,6 +24,10 @@ const ACTOR_COLORS := {
 const NEUTRAL := Color(0.58, 0.55, 0.49)
 const BORDER := Color(0.16, 0.13, 0.10, 0.9)
 const BORDER_HOT := Color(1.0, 0.85, 0.35, 1.0)
+# Display merge (2026-12-29): ISR has no regions.csv row (removed by
+# make_regions_csv.py REMOVED_CODES); its geometry is identified as
+# Palestine (PSX). Display only - actor/engine unaffected (both blank).
+const DISPLAY_ALIASES := {"ISR": {"code": "PSX", "name": "Palestine"}}
 
 const ACTOR_NAMES := {
 	"USA": "United States", "CHN": "China", "EU": "European Union",
@@ -227,7 +231,7 @@ func _ready() -> void:
 		_regions[code] = {
 			"rings": rings, "boxes": boxes, "polys": polys, "lines": lines,
 			"actor": actor, "base": base,
-			"name": String(meta.get(code, {}).get("name", code)),
+			"name": String(DISPLAY_ALIASES.get(code, {}).get("name", meta.get(code, {}).get("name", code))),
 		}
 	# Bloc membership derived from regions.csv actor_id (single source;
 	# e.g. 27 region codes map to the one EU engine actor).
@@ -266,6 +270,10 @@ func _get_setting(section: String, key: String, fallback: Variant) -> Variant:
 func _set_setting(section: String, key: String, value: Variant) -> void:
 	if _settings != null and _settings.has_method("set_value"):
 		_settings.set_value(section, key, value)
+
+
+func _display_code(code: String) -> String:
+	return String(DISPLAY_ALIASES.get(code, {}).get("code", code))
 
 
 func _actor_of(code: String) -> String:
@@ -376,7 +384,7 @@ func _refresh_tooltip_text() -> void:
 	if _tooltip == null or _hovered == "" or not _regions.has(_hovered):
 		return
 	var reg: Dictionary = _regions[_hovered]
-	var txt := "%s (%s)" % [String(reg["name"]), _hovered]
+	var txt := "%s (%s)" % [String(reg["name"]), _display_code(_hovered)]
 	if _hovered_actor != "":
 		txt += "\n%s" % ACTOR_NAMES.get(_hovered_actor, _hovered_actor)
 		var members: Array = _members_by_actor.get(_hovered_actor, [])
@@ -1249,20 +1257,20 @@ func _refresh_info() -> void:
 		if members.size() > 1:
 			txt += " - %d regions" % members.size()
 		if _selected != "" and members.size() > 1:
-			txt += " - clicked %s (%s)" % [String(_regions[_selected]["name"]), _selected]
+			txt += " - clicked %s (%s)" % [String(_regions[_selected]["name"]), _display_code(_selected)]
 		if _selected_actor != _you():
 			txt += " - set as Partner"
 		_info_label.text = txt
 		return
 	if _selected != "":
 		var reg: Dictionary = _regions.get(_selected, {})
-		_info_label.text = "Selected: %s (%s)" % [String(reg.get("name", _selected)), _selected]
+		_info_label.text = "Selected: %s (%s)" % [String(reg.get("name", _selected)), _display_code(_selected)]
 		return
 	if _hovered == "":
 		_info_label.text = "Drag to pan - wheel or + / - to zoom - hover a region, click to select its actor (EU selects the whole bloc)."
 		return
 	var hover_reg: Dictionary = _regions.get(_hovered, {})
-	var txt := "%s (%s)" % [String(hover_reg.get("name", _hovered)), _hovered]
+	var txt := "%s (%s)" % [String(hover_reg.get("name", _hovered)), _display_code(_hovered)]
 	if _hovered_actor != "":
 		txt += " - %s (%s)" % [ACTOR_NAMES.get(_hovered_actor, _hovered_actor), _hovered_actor]
 		var members: Array = _members_by_actor.get(_hovered_actor, [])
