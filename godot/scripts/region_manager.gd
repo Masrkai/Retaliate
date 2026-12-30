@@ -107,10 +107,10 @@ var _spectator_check: CheckBox = null
 var _advisor_label: Label = null
 var _news_label: Label = null
 var _heat_label: Label = null
-# M6 learned opponent checkpoint (Hard preset from the M5 league;
-# selection rule in docs/questions.md section 9.5). Empty-safe: the
-# engine errors loudly if the checkpoint is missing.
-const LEARNED_CHECKPOINT := "models/m4_ppo_long2.npz"
+# Schema v2 learned opponent checkpoint (Hard preset; see
+# configs/agents/classical_roster.json difficulty_presets.hard).
+# Empty-safe: the engine errors loudly if the checkpoint is missing.
+const LEARNED_CHECKPOINT := "models/v2_ppo_long.npz"
 
 
 func _ring_area(ring: PackedVector2Array) -> float:
@@ -779,6 +779,39 @@ func _build_ui(layer: CanvasLayer) -> void:
 	end_btn.add_theme_stylebox_override("normal", end_style)
 	vbox.add_child(end_btn)
 
+	# Schema v2 actions (queued like tariffs; apply at end of turn).
+	var v2_row := HBoxContainer.new()
+	v2_row.add_theme_constant_override("separation", 4)
+	var v2_defs := [
+		["Deal", "propose_deal", "Propose a reciprocal one-tier tariff cut deal to the selected partner (8 turns)"],
+		["Accept", "accept_deal", "Accept a pending deal proposal from the selected partner"],
+		["Exempt", "grant_exemption", "Exempt one tier toward the preferential floor for this cell"],
+		["Dispute", "file_dispute", "File a trade dispute: pressure signal only, no automatic tariff change"],
+		["Subsidize", "subsidize", "Subsidize the selected sector (medium tier, paid from reserves)"],
+	]
+	for entry in v2_defs:
+		var btn := Button.new()
+		_themed(btn)
+		btn.text = String(entry[0])
+		btn.tooltip_text = String(entry[2])
+		btn.pressed.connect(_on_v2_action.bind(String(entry[1])))
+		v2_row.add_child(btn)
+	vbox.add_child(v2_row)
+
+	var scenario_row := HBoxContainer.new()
+	scenario_row.add_theme_constant_override("separation", 6)
+	var scenario_label := _mk_label("Scenario")
+	scenario_label.custom_minimum_size = Vector2(52, 0)
+	scenario_row.add_child(scenario_label)
+	var scenario_opt := OptionButton.new()
+	_themed(scenario_opt)
+	scenario_opt.tooltip_text = "Load a scenario preset with seeded tariffs and win/lose conditions"
+	for scenario_name in ["Free play", "Bilateral escalation", "Single sector tariff", "Multi-front war"]:
+		scenario_opt.add_item(scenario_name)
+	scenario_opt.item_selected.connect(_on_scenario_selected)
+	scenario_row.add_child(scenario_opt)
+	vbox.add_child(scenario_row)
+
 	var metrics_data := _margin_panel(layer, 230)
 	_metrics_panel = metrics_data[0] as PanelContainer
 	var m_vbox := metrics_data[1] as VBoxContainer
@@ -1175,9 +1208,10 @@ func _refresh_metrics() -> void:
 			continue
 		if metrics.has(a):
 			var m: Dictionary = metrics[a]
-			row.text = "%s GDP %s Appr %s Rev %s" % [
+			row.text = "%s GDP %s Appr %s Rev %s Bal %s Emp %s" % [
 				a, str(m.get("gdp_index", "-")), str(m.get("approval", "-")),
-				str(m.get("tariff_revenue", "-")),
+				str(m.get("tariff_revenue", "-")), str(m.get("trade_balance_bn", "-")),
+				str(m.get("employment_signal", "-")),
 			]
 			row.add_theme_color_override(
 				"font_color", Color(1.0, 0.85, 0.35) if a == _you() else Color(0.92, 0.92, 0.92)
@@ -1245,6 +1279,11 @@ func _apply_state(state: Dictionary) -> void:
 		for e in state["events"]:
 			lines += String(e) + "\n"
 		_set_status(lines.strip_edges())
+	var terminal: Dictionary = state.get("terminal", {})
+	if String(terminal.get("status", "ongoing")) != "ongoing":
+		_set_status("GAME OVER (%s): %s - press Reset game to play again." % [
+			String(terminal.get("status", "")), String(terminal.get("reason", "")),
+		])
 	print("EngineBridge: turn ", _state.get("turn", 1), " state applied")
 
 
@@ -1305,6 +1344,29 @@ func _on_set_tariff_pressed() -> void:
 		"type": "set_tariff", "actor": _you(), "partner": _partner(),
 		"sector": _sector(), "level": _tariff_slider.value,
 	})
+	if not resp.is_empty():
+		_apply_state(resp)
+
+
+func _on_v2_action(kind_name: String) -> void:
+	# Queued engine-side; outcomes are never computed in Godot.
+	var resp := _send({
+		"type": kind_name, "actor": _you(), "partner": _partner(),
+		"sector": _sector(), "tier": "medium",
+	})
+	if not resp.is_empty():
+		_apply_state(resp)
+
+
+func _on_scenario_selected(index: int) -> void:
+	var scenario_ids := ["", "bilateral_escalation", "single_sector_tariff", "multi_front_war"]
+	var scenario_id := String(scenario_ids[clampi(index, 0, scenario_ids.size() - 1)])
+	if scenario_id == "":
+		var resp := _send({"type": "reset", "actor": _you()})
+		if not resp.is_empty():
+			_apply_state(resp)
+		return
+	var resp := _send({"type": "scenario", "scenario_id": scenario_id, "actor": _you()})
 	if not resp.is_empty():
 		_apply_state(resp)
 
