@@ -59,7 +59,11 @@ the learned core into the Godot bridge, adds the templated advisor
 controller. M7 adds the Polars data pipeline (`tools/`) that builds
 a real-data calibrated world config
 (`configs/world/real_world_2023.json`, baseline 2023) alongside the
-stylized default. The Godot prototype now runs on the M2 engine
+stylized default. M8 (schema v2) adds deals, exemptions, disputes,
+subsidies, seeded shocks, scenario/terminal wiring in Godot, and a
+retrained learned policy (`models/v2_ppo_long.npz`); TRAINS/ICIO data
+and blocs remain deferred (see `docs/tasks.md` M8 status). The Godot
+prototype now runs on the M2 engine
 through the same bridge; the M0 mock engine remains as a spike
 fallback with its tests. See the spike verdicts in
 `docs/components/visuals.md` section 7 and the milestone status

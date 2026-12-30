@@ -441,6 +441,16 @@ Decision (v1), Person 1:
   after which the boost ends. Any dispute provoked by a subsidy is
   handled by the dispute action below, not by a separate engine roll.
 
+Implementation (M8, 2026-12-29): deals are reciprocal one-medium-tier
+cuts on the agreed sector, proposed turn t and accepted/rejected by the
+partner agent at t+1 (proposal lapses after 2 turns); agreed levels,
+8-turn expiry, broken-deal detection, and pair credibility (start/kept/
+broken/drift) live in engine state. Exemptions queue one medium step
+toward the preferential floor. Subsidies debit reserves (zero floor,
+masked when unaffordable) and boost producer output while active.
+Reputation reward events: broken deal -0.15, erratic reversal -0.02
+(values in `docs/parameters.md`).
+
 ### 5.10 Retaliation and disputes
 
 How used: retaliation is emergent from agents' choices, not hard-coded. A
@@ -502,6 +512,12 @@ Decision (v1), Person 1:
   actions are deferred in `docs/setting1.md`, Deferred features).
 - Historical-volatility scaling is deferred: it needs multi-year data
   (Person 2) and is not required for v1 balance.
+- Implementation (M8, 2026-12-29): seeded per-turn draw in both engines
+  (Python sequence is turn-derived; the JAX sequence is PRNG-key based -
+  same distribution, different draws), one shock at a time with
+  cooldown, opt-in via world-config `shocks.enabled` (on in shipped
+  configs). Effects enter `compute_outcomes` through the optional
+  shock/subsidies/reputation parameters; defaults reproduce v1.
 
 ## 6. Action-to-mechanic map
 

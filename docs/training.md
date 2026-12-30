@@ -104,6 +104,23 @@ recorded in `configs/agents/classical_roster.json`. Ablation
 harness inputs (component swaps) remain future work; evaluation
 through the league seat machinery is the reusable seam.
 
+M8 implementation (2026-12-29, schema v2): the action space gained
+propose/accept deal, exemption, dispute, and subsidy kinds (policy kind
+head sized from the checkpoint, mask kind axis 0..6 in the same order);
+observations gained proposals, credibility, dispute pressure, subsidy
+boosts, and shock features. BC + PPO + dense finishing retrained
+(`models/v2_ppo_long.npz`; greedy self-play episode reward -0.077,
+beats utility +0.38 and hawk +1.58 paired, still behind passive cores -
+the disclosed do-nothing near-optimality from M4 persists). Max-tariff
+degenerate baseline -0.535 (not optimal); deal-farming is bounded by
+construction (reputation is never positive) and covered in
+`tests/unit/test_v2_mechanics.py`. V2 league
+(`models/v2_league_report.json`): ranking dove, opportunist,
+v2_ppo_long, tit_for_tat, v2_ppo, utility, v2_bc, hawk; the exploiter
+check flagged every learned member brittle, so no preset passed the
+section 9.5 rule - v2_ppo_long ships as Hard with that disclosed in the
+roster note. V1 checkpoints fail to load under schema v2 by design.
+
 ## 2. Benchmark agents (validation only)
 
 For a two-country, one-sector version of the game, compute the optimal

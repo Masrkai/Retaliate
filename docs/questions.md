@@ -104,15 +104,26 @@ Already answered elsewhere - do not re-ask here:
    schema v1), so M4 checkpoints stay loadable and the M5 league
    trains on the final-for-v1 action space. Designs stay in
    `docs/components/game_mechanics.md` sections 5.9 to 5.11.
+   Superseded at M8 (2026-12-29): schema v2 implements deals,
+   exemptions, disputes, subsidies, and shocks (blocs stay deferred,
+   gate D3/D4 in the tariff-war-gaps plan). Deal timing: proposal at
+   turn t, partner decides at t+1, reciprocal tier cuts apply at that
+   end_turn. v1 checkpoints fail to load under v2 by design.
 
 ## 5. Shocks (see `docs/components/game_mechanics.md` Shocks; frequency in `docs/parameters.md`)
 
 1. Which exact shocks for v1: trigger probability, cooldown, magnitude,
    duration, and state-dependent trigger conditions? Fixed stylized
    values vs historical-volatility scaling?
+   Resolved at M8 (2026-12-29): fixed stylized values (section 1 rows),
+   seeded per-turn draw, one shock at a time, opt-in via the world
+   config `shocks.enabled` (on in the shipped configs). Historical-
+   volatility scaling stays deferred.
 2. Currency swing: confirm it is only an external shock to import prices,
    not a player action (currency actions deferred in `docs/setting1.md`,
    Deferred features), and define its effect size.
+   Implemented at M8 as the `currency_swing` shock (+0.08 import prices
+   for one actor, 2 turns); currency actions remain Setting 2.
 
 ## 6. Reward, balance and validation (see `docs/components/game_mechanics.md` Reward design; `docs/training.md` Evaluation; `docs/setting1.md` Risks)
 

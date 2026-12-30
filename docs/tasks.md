@@ -513,6 +513,34 @@ at the sector lock, full retrain on the calibrated baseline
 before it replaces the stylized default, computed Layer 1 profiles
 replacing interim tiers in `selected.md`.
 
+## Milestone M8 status (2026-12-29, tariff-war-gaps plan)
+
+Implemented: schema v2 in one bump - deals (propose/accept, reciprocal
+tier cuts, 8-turn expiry, credibility, broken-deal detection),
+exemptions to the preferential floor, disputes (decaying pressure),
+subsidies (reserve debits, output boost, expiry), seeded shocks in both
+engines (opt-in, on in shipped configs), real reputation reward
+(broken deal -0.15, erratic reversal -0.02), per-sector parameter
+overrides and optional baseline-tariff/MFN/Pref matrices in the engine
+plus optional TRAINS CSV support in `tools/build_baseline.py`,
+flag-gated persistent-flows spike (Python only; JAX rejects the flag),
+scenario presets and terminal status (approval 0 / sustained collapse /
+scenario win-lose) wired through the bridge and Godot, sandbox
+personality overrides, extended metrics (trade balance, employment,
+price pain) with per-turn metrics history, and advisor/news lines for
+jobs, shocks, deals, and disputes. Classical cores gained deal/subsidy/
+dispute behavior; BC + PPO + finishing retrained on v2
+(`models/v2_ppo_long.npz`, Hard preset; league in
+`models/v2_league_report.json` - exploiter check flagged all learned
+members brittle, disclosed in the roster note). Tests:
+`tests/unit/test_v2_mechanics.py` plus the full unit/balance suites.
+
+Deferred past M8: TRAINS data itself (WITS account + licensing check)
+and per-sector parameter values at the sector lock, ICIO coefficients,
+blocs, export controls/sanctions (parked, gates D3/D4), persistent
+dynamics beyond the Python spike (gate D6), full retrain on the
+calibrated real-world baseline before it replaces the stylized default.
+
 ## Definition of done for this phase
 
 - Every non-parked item in `docs/questions.md` sections 1 to 6,
