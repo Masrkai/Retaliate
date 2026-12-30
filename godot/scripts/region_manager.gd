@@ -107,6 +107,13 @@ var _spectator_check: CheckBox = null
 var _advisor_label: Label = null
 var _news_label: Label = null
 var _heat_label: Label = null
+const CurrencyPanel := preload("res://scripts/currency_panel.gd")
+var _currency_panel: PanelContainer = null
+var _trade_panel: PanelContainer = null
+const ExperimentsPanel := preload("res://scripts/experiments_panel.gd")
+var _experiments_panel: PanelContainer = null
+var _exp_btn: Button = null
+var _mode_btn: Button = null
 # Schema v2 learned opponent checkpoint (Hard preset; see
 # configs/agents/classical_roster.json difficulty_presets.hard).
 # Empty-safe: the engine errors loudly if the checkpoint is missing.
@@ -457,7 +464,10 @@ func _select_partner(actor: String) -> void:
 
 
 func _on_actor_chosen(actor: String) -> void:
-	_select_partner(actor)
+	if _bridge != null and String(_bridge.setting_mode) == "currency_war" and _currency_panel != null:
+		_currency_panel.set_partner(actor)
+	else:
+		_select_partner(actor)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -684,6 +694,21 @@ func _build_ui(layer: CanvasLayer) -> void:
 	top_reset_btn.pressed.connect(_on_reset_pressed)
 	top_reset_btn.add_theme_color_override("font_color", Color(0.95, 0.55, 0.45))
 	top_hbox.add_child(top_reset_btn)
+	_mode_btn = Button.new()
+	_themed(_mode_btn)
+	_mode_btn.text = "Currency War"
+	_mode_btn.tooltip_text = "Switch between Trade War and Currency War (Setting 2)"
+	_mode_btn.pressed.connect(_on_toggle_setting_mode)
+	top_hbox.add_child(_mode_btn)
+	_exp_btn = Button.new()
+	_themed(_exp_btn)
+	_exp_btn.text = "Experiments"
+	_exp_btn.tooltip_text = "Open Experiments Lab (Q-Learning, Game Tree, Active Learning, Concept Drift)"
+	_exp_btn.pressed.connect(func() -> void:
+		if _experiments_panel != null:
+			_experiments_panel.visible = not _experiments_panel.visible
+	)
+	top_hbox.add_child(_exp_btn)
 	_status_label = _mk_label("Waiting for engine...")
 	_status_label.clip_text = true
 	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -707,6 +732,7 @@ func _build_ui(layer: CanvasLayer) -> void:
 
 	var panel_data := _margin_panel(layer, 230)
 	var panel := panel_data[0] as PanelContainer
+	_trade_panel = panel
 	var vbox := panel_data[1] as VBoxContainer
 
 	_you_opt = OptionButton.new()
@@ -811,6 +837,42 @@ func _build_ui(layer: CanvasLayer) -> void:
 	scenario_opt.item_selected.connect(_on_scenario_selected)
 	scenario_row.add_child(scenario_opt)
 	vbox.add_child(scenario_row)
+
+	_currency_panel = CurrencyPanel.new()
+	_themed(_currency_panel)
+	_currency_panel.visible = false
+	_currency_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_currency_panel.offset_left = 12
+	_currency_panel.offset_top = 46
+	layer.add_child(_currency_panel)
+	_ui_panels.append(_currency_panel)
+	_currency_panel.action_requested.connect(func(payload: Dictionary) -> void:
+		var st: Dictionary = _bridge.request(payload)
+		_currency_panel.apply_state(st)
+		_apply_currency_map_tint(st))
+	_currency_panel.end_turn_requested.connect(func() -> void:
+		var st: Dictionary = _bridge.request({"type": "end_turn", "actor": _you()})
+		_currency_panel.apply_state(st)
+		_apply_currency_map_tint(st))
+	_currency_panel.scenario_requested.connect(func(id: String) -> void:
+		var st: Dictionary = _bridge.request({"type": "scenario", "scenario_id": id, "actor": _you()})
+		_currency_panel.apply_state(st)
+		_apply_currency_map_tint(st))
+	_currency_panel.reset_requested.connect(func() -> void:
+		var st: Dictionary = _bridge.request({"type": "reset", "actor": _you()})
+		_currency_panel.apply_state(st)
+		_apply_currency_map_tint(st))
+
+	_experiments_panel = ExperimentsPanel.new()
+	_themed(_experiments_panel)
+	_experiments_panel.visible = false
+	_experiments_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_experiments_panel.offset_left = -280
+	_experiments_panel.offset_top = -250
+	_experiments_panel.offset_right = 280
+	_experiments_panel.offset_bottom = 250
+	layer.add_child(_experiments_panel)
+	_ui_panels.append(_experiments_panel)
 
 	var metrics_data := _margin_panel(layer, 230)
 	_metrics_panel = metrics_data[0] as PanelContainer
@@ -1502,3 +1564,43 @@ func _do_reset() -> void:
 	var resp := _send({"type": "reset", "actor": _you()})
 	if not resp.is_empty():
 		_apply_state(resp)
+
+
+func _on_toggle_setting_mode() -> void:
+	var to_currency: bool = (String(_bridge.setting_mode) != "currency_war")
+	_bridge.setting_mode = "currency_war" if to_currency else "trade_war"
+	if _mode_btn != null:
+		_mode_btn.text = "Trade War" if to_currency else "Currency War"
+	if _trade_panel != null:
+		_trade_panel.visible = not to_currency
+	if _metrics_panel != null:
+		_metrics_panel.visible = not to_currency
+	if _currency_panel != null:
+		_currency_panel.visible = to_currency
+	if to_currency:
+		var st: Dictionary = _bridge.request({"type": "get_state", "actor": _you()})
+		_currency_panel.apply_state(st)
+		_apply_currency_map_tint(st)
+	else:
+		_actor_display.clear()
+		for a in _actors:
+			_apply_actor(String(a))
+		_apply_state(_send({"type": "get_state"}))
+
+
+func _apply_currency_map_tint(state: Dictionary) -> void:
+	if state.is_empty():
+		return
+	var fx_map: Dictionary = state.get("fx_index", {})
+	var weak_color := Color(0.86, 0.28, 0.18)
+	var strong_color := Color(0.20, 0.56, 0.88)
+	for a in _actors:
+		var aid: String = String(a)
+		var base: Color = ACTOR_COLORS.get(aid, NEUTRAL)
+		var fx: float = float(fx_map.get(aid, 1.0))
+		var diff: float = clampf((fx - 1.0) / 0.30, -1.0, 1.0)
+		if diff < 0.0:
+			_actor_display[aid] = base.lerp(weak_color, -diff * 0.65)
+		else:
+			_actor_display[aid] = base.lerp(strong_color, diff * 0.65)
+		_apply_actor(aid)

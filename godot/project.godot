@@ -1,6 +1,10 @@
 ; Engine configuration file.
 ; It's best edited using the editor UI and not directly,
 ; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
 
 config_version=5
 
@@ -8,7 +12,7 @@ config_version=5
 
 config/name="retaliate"
 run/main_scene="res://scenes/MapView.tscn"
-config/features=PackedStringArray("4.6", "GL Compatibility")
+config/features=PackedStringArray("4.8", "GL Compatibility")
 
 [autoload]
 
@@ -16,13 +20,11 @@ Settings="*res://scripts/settings_manager.gd"
 
 [display]
 
-window/size/viewport_width=1152
-window/size/viewport_height=648
 window/size/mode=3
-window/size/min_width=960
-window/size/min_height=540
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/size/min_width=960
+window/size/min_height=540
 
 [rendering]
 

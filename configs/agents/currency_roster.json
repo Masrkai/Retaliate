@@ -1,0 +1,45 @@
+{
+  "comment": "C3 Currency War classical roster (docs/setting2.md section 7). Stylized Layer 2 design choices, not judgements about real governments or central banks.",
+  "schema_version": 2,
+  "setting": "currency_war",
+  "difficulty_presets": {
+    "easy": {"core": "inflation_averse"},
+    "normal": {"core": "band_keeper"},
+    "hard": {"core": "beggar_thy_neighbor"},
+    "expert": {"core": "learned", "checkpoint": "models/currency_ppo.npz", "note": "Requires running train_currency.py first."}
+  },
+  "composition": {
+    "USA": {
+      "core": "inflation_averse",
+      "personality": {"aggression": 0.45, "retaliation_proportion": 0.70, "patience": 0.65, "deal_seeking": 0.55, "risk_tolerance": 0.40, "trust_decay": 0.30, "sector_priority": {"agri_food": 0.5, "energy": 0.6, "steel_metals": 0.7, "electronics": 0.9, "services": 0.4}}
+    },
+    "CHN": {
+      "core": "beggar_thy_neighbor",
+      "personality": {"aggression": 0.70, "retaliation_proportion": 0.85, "patience": 0.55, "deal_seeking": 0.35, "risk_tolerance": 0.55, "trust_decay": 0.35, "sector_priority": {"agri_food": 0.5, "energy": 0.6, "steel_metals": 0.85, "electronics": 0.95, "services": 0.3}}
+    },
+    "EU": {
+      "core": "band_keeper",
+      "personality": {"aggression": 0.35, "retaliation_proportion": 0.65, "patience": 0.75, "deal_seeking": 0.85, "risk_tolerance": 0.35, "trust_decay": 0.20, "sector_priority": {"agri_food": 0.8, "energy": 0.5, "steel_metals": 0.7, "electronics": 0.6, "services": 0.4}}
+    },
+    "JPN": {
+      "core": "reserve_guardian",
+      "personality": {"aggression": 0.30, "retaliation_proportion": 0.50, "patience": 0.80, "deal_seeking": 0.75, "risk_tolerance": 0.30, "trust_decay": 0.25, "sector_priority": {"agri_food": 0.4, "energy": 0.5, "steel_metals": 0.7, "electronics": 0.9, "services": 0.4}}
+    },
+    "IND": {
+      "core": "fx_opportunist",
+      "personality": {"aggression": 0.45, "retaliation_proportion": 0.55, "patience": 0.70, "deal_seeking": 0.60, "risk_tolerance": 0.45, "trust_decay": 0.30, "sector_priority": {"agri_food": 0.9, "energy": 0.7, "steel_metals": 0.5, "electronics": 0.6, "services": 0.4}}
+    },
+    "MEX": {
+      "core": "reserve_guardian",
+      "personality": {"aggression": 0.30, "retaliation_proportion": 0.45, "patience": 0.65, "deal_seeking": 0.70, "risk_tolerance": 0.35, "trust_decay": 0.30, "sector_priority": {"agri_food": 0.5, "energy": 0.6, "steel_metals": 0.7, "electronics": 0.8, "services": 0.4}}
+    },
+    "CAN": {
+      "core": "band_keeper",
+      "personality": {"aggression": 0.40, "retaliation_proportion": 0.75, "patience": 0.65, "deal_seeking": 0.70, "risk_tolerance": 0.40, "trust_decay": 0.20, "sector_priority": {"agri_food": 0.7, "energy": 0.9, "steel_metals": 0.7, "electronics": 0.5, "services": 0.3}}
+    },
+    "BRA": {
+      "core": "inflation_averse",
+      "personality": {"aggression": 0.40, "retaliation_proportion": 0.60, "patience": 0.60, "deal_seeking": 0.60, "risk_tolerance": 0.40, "trust_decay": 0.30, "sector_priority": {"agri_food": 0.95, "energy": 0.85, "steel_metals": 0.6, "electronics": 0.4, "services": 0.45}}
+    }
+  }
+}

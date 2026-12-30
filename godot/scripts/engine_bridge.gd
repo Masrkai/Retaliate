@@ -9,7 +9,10 @@ extends Node
 const REQUEST_PATH := "res://engine_bridge/request.json"
 const RESPONSE_PATH := "res://engine_bridge/response.json"
 const STATE_PATH := "res://engine_bridge/state.json"
-const ENGINE_SCRIPT := "res://../src/tradewar/engine/multi_country.py"
+const CURRENCY_STATE_PATH := "res://engine_bridge/currency_state.json"
+const TRADE_ENGINE_SCRIPT := "res://../src/tradewar/engine/multi_country.py"
+const CURRENCY_ENGINE_SCRIPT := "res://../src/tradewar/engine/currency_multi_country.py"
+var setting_mode := "trade_war"  # or "currency_war"
 
 
 ## Optional M6 opponent wiring: set before a request to seat the
@@ -43,12 +46,15 @@ func request(payload: Dictionary) -> Dictionary:
 	if FileAccess.file_exists(RESPONSE_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(RESPONSE_PATH))
 
+	var active_script := CURRENCY_ENGINE_SCRIPT if setting_mode == "currency_war" else TRADE_ENGINE_SCRIPT
+	var active_state := CURRENCY_STATE_PATH if setting_mode == "currency_war" else STATE_PATH
+
 	var output: Array = []
 	var code := OS.execute("python3", [
-		ProjectSettings.globalize_path(ENGINE_SCRIPT),
+		ProjectSettings.globalize_path(active_script),
 		ProjectSettings.globalize_path(REQUEST_PATH),
 		ProjectSettings.globalize_path(RESPONSE_PATH),
-		ProjectSettings.globalize_path(STATE_PATH),
+		ProjectSettings.globalize_path(active_state),
 	], output, true)
 	if code != 0:
 		# Handled engine rejections exit 1 with the real message only in the
