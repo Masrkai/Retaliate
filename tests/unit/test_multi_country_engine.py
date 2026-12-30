@@ -352,7 +352,7 @@ class TestMultiCountryEngine(unittest.TestCase):
         self.assertTrue(mask["do_nothing"])
 
         obs = multi_country.build_observation(state, CFG, "USA")
-        self.assertEqual(obs["schema_version"], 1)
+        self.assertEqual(obs["schema_version"], multi_country.SCHEMA_VERSION)
         self.assertEqual(obs["actor"], "USA")
         self.assertEqual(len(obs["partners"]), 7)
         self.assertEqual(obs["partners"][0]["own_tariffs_by_sector"].keys(), set(SECTORS))

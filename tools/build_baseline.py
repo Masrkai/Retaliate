@@ -53,7 +53,70 @@ def load_concordance(path):
     return mapping
 
 
-def build_config(wdi_path, baci_path, concordance_path, stylized_path):
+def load_trains_matrices(path, actor_ids, sector_ids_list):
+    """Optional TRAINS CSV -> baseline_tariffs / mfn_ceiling / pref_floor.
+
+    CSV contract (documented in docs/data.md): columns importer, exporter,
+    sector (actor ids and engine sector ids), applied_rate, and optional
+    mfn_rate / pref_rate. Rates are fractions; values > 2 are read as
+    percents. Cells are means over rows. Importer/exporter may also be
+    BACI numeric codes. Returns {} when no usable rows exist.
+    """
+    frame = pl.read_csv(path, schema_overrides={"importer": pl.Utf8, "exporter": pl.Utf8, "sector": pl.Utf8})
+    cols = {c.lower(): c for c in frame.columns}
+    needed = {"importer": "importer", "exporter": "exporter", "sector": "sector", "applied": "applied_rate"}
+    if not all(k in cols for k in needed):
+        raise ValueError(
+            "TRAINS CSV needs importer, exporter, sector, applied_rate columns; "
+            f"got {frame.columns}"
+        )
+    frame = frame.rename(
+        {cols["importer"]: "importer", cols["exporter"]: "exporter", cols["sector"]: "sector", cols["applied"]: "applied_rate"}
+    )
+    if "mfn_rate" in cols:
+        frame = frame.rename({cols["mfn_rate"]: "mfn_rate"})
+    if "pref_rate" in cols:
+        frame = frame.rename({cols["pref_rate"]: "pref_rate"})
+
+    def _actor_of(value):
+        text = str(value).strip()
+        if text in actor_ids:
+            return text
+        try:
+            return BACI_CODES.get(int(float(text)))
+        except (TypeError, ValueError):
+            return None
+
+    def _rate(value):
+        rate = float(value)
+        return rate / 100.0 if rate > 2.0 else rate
+
+    matrices = {"baseline_tariffs": {}, "mfn_ceiling": {}, "pref_floor": {}}
+    grouped = {}
+    for row in frame.iter_rows(named=True):
+        importer = _actor_of(row["importer"])
+        exporter = _actor_of(row["exporter"])
+        sector = str(row["sector"]).strip()
+        if importer is None or exporter is None or importer == exporter or sector not in sector_ids_list:
+            continue
+        acc = grouped.setdefault((importer, exporter, sector), {"applied_rate": [], "mfn_rate": [], "pref_rate": []})
+        for key in acc:
+            if row.get(key) is not None:
+                acc[key].append(_rate(row[key]))
+    for (importer, exporter, sector), acc in grouped.items():
+        for key, matrix_key in (
+            ("applied_rate", "baseline_tariffs"),
+            ("mfn_rate", "mfn_ceiling"),
+            ("pref_rate", "pref_floor"),
+        ):
+            if acc[key]:
+                matrices[matrix_key].setdefault(importer, {}).setdefault(exporter, {})[sector] = float(
+                    sum(acc[key]) / len(acc[key])
+                )
+    return {k: v for k, v in matrices.items() if v}
+
+
+def build_config(wdi_path, baci_path, concordance_path, stylized_path, trains_path=None):
     from tradewar.engine import multi_country
 
     with open(stylized_path) as f:
@@ -163,6 +226,16 @@ def build_config(wdi_path, baci_path, concordance_path, stylized_path):
     row_mix = mix.get("ROW")
     cfg["row_export_mix"] = row_mix if row_mix and sum(row_mix.values()) > 0 else dict(stylized["row_export_mix"])
     cfg["countries"] = countries
+    if trains_path:
+        # Optional TRAINS matrices (Phase 5): absent file = no-op, the
+        # engine then starts from zero tariffs with the global ceiling.
+        matrices = load_trains_matrices(trains_path, ACTORS, sectors)
+        cfg.update(matrices)
+        cfg["comment"] = cfg["comment"] + (
+            " TRAINS matrices included: " + ", ".join(sorted(matrices)) + "."
+            if matrices
+            else " TRAINS CSV supplied but contained no usable actor cells."
+        )
     multi_country.validate_config(cfg)
     return cfg
 
@@ -174,10 +247,11 @@ def main(argv=None):
     parser.add_argument("--concordance", default=str(REPO_ROOT / "data" / "concordances" / "hs_chapter_to_sector.csv"))
     parser.add_argument("--stylized", default=str(REPO_ROOT / "configs" / "world" / "stylized_world.json"))
     parser.add_argument("--out", default=str(REPO_ROOT / "configs" / "world" / "real_world_2023.json"))
+    parser.add_argument("--trains-csv", default="", help="Optional TRAINS-derived CSV (see load_trains_matrices); empty skips TRAINS")
     args = parser.parse_args(argv)
     if not Path(args.baci).exists():
         parser.error(f"BACI file missing: {args.baci} (fetch with tools/fetch_data.py --baci-url)")
-    cfg = build_config(args.wdi, args.baci, args.concordance, args.stylized)
+    cfg = build_config(args.wdi, args.baci, args.concordance, args.stylized, trains_path=args.trains_csv or None)
     out = Path(args.out)
     out.write_text(json.dumps(cfg, indent=2) + "\n")
     print(f"wrote {out} ({len(cfg['countries'])} actors)")

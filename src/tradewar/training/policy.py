@@ -51,7 +51,7 @@ def personalities_to_array(env, personalities):
 
 def feature_dim(env):
     n, s = env.num_actors, env.num_sectors
-    return 4 * n * s + 2 * s + 5 + 7 + 2 + personality_dim(env) + n
+    return 4 * n * s + 2 * s + 5 + 7 + 2 + personality_dim(env) + n + n * s + n + 2 * s + 6
 
 
 def build_features(env, obs, personalities):
@@ -74,6 +74,8 @@ def build_features(env, obs, personalities):
     own_stats = jnp.concatenate([obs["actor_stats"], gdp_norm], axis=-1)
     own_outcome = jnp.clip(obs["own_outcome"], -10.0, 10.0)
     global_feats = jnp.broadcast_to(obs["global_stats"], (n, obs["global_stats"].shape[0]))
+    proposals_in = jnp.transpose(obs["proposals"], (1, 0, 2)).astype(jnp.float64)
+    shock_feats = jnp.broadcast_to(obs["shock_feats"], (n, obs["shock_feats"].shape[0]))
     parts = [
         row.reshape(n, n * s),
         col.reshape(n, n * s),
@@ -85,11 +87,16 @@ def build_features(env, obs, personalities):
         global_feats,
         jnp.asarray(personalities),
         jnp.eye(n),
+        proposals_in.reshape(n, n * s),
+        obs["credibility"],
+        obs["dispute_pressure"],
+        obs["subsidy_boost"],
+        shock_feats,
     ]
     return jnp.clip(jnp.concatenate(parts, axis=-1), -10.0, 10.0)
 
 
-def init_params(key, in_dim, num_actors, num_sectors, action_budget, hidden=128):
+def init_params(key, in_dim, num_actors, num_sectors, action_budget, hidden=128, num_kinds=3):
     keys = jax.random.split(key, 8)
 
     def xavier(k, fan_in, fan_out, scale=1.0):
@@ -105,8 +112,8 @@ def init_params(key, in_dim, num_actors, num_sectors, action_budget, hidden=128)
         "b1": jnp.zeros(hidden),
         "w2": xavier(keys[1], hidden, hidden),
         "b2": jnp.zeros(hidden),
-        "kind_w": small(keys[2], hidden, k * 3),
-        "kind_b": jnp.zeros(k * 3),
+        "kind_w": small(keys[2], hidden, k * (num_kinds + 1)),
+        "kind_b": jnp.zeros(k * (num_kinds + 1)),
         "partner_w": small(keys[3], hidden, k * num_actors),
         "partner_b": jnp.zeros(k * num_actors),
         "sector_w": small(keys[4], hidden, k * num_sectors),
@@ -120,11 +127,12 @@ def init_params(key, in_dim, num_actors, num_sectors, action_budget, hidden=128)
 
 def policy_forward(params, x, num_actors, num_sectors, action_budget):
     k = action_budget
+    num_kinds = params["kind_w"].shape[1] // k - 1
     lead = x.shape[:-1]
     h = jnp.tanh(x @ params["w1"] + params["b1"])
     h = jnp.tanh(h @ params["w2"] + params["b2"])
     return {
-        "kind": (h @ params["kind_w"] + params["kind_b"]).reshape(lead + (k, 3)),
+        "kind": (h @ params["kind_w"] + params["kind_b"]).reshape(lead + (k, num_kinds + 1)),
         "partner": (h @ params["partner_w"] + params["partner_b"]).reshape(lead + (k, num_actors)),
         "sector": (h @ params["sector_w"] + params["sector_b"]).reshape(lead + (k, num_sectors)),
         "tier": (h @ params["tier_w"] + params["tier_b"]).reshape(lead + (k, 3)),
@@ -133,10 +141,10 @@ def policy_forward(params, x, num_actors, num_sectors, action_budget):
 
 
 def _derived_masks(mask):
-    partner_any = mask.any(axis=-1).any(axis=-1)  # (..., 2, N)
-    sector_any = mask.any(axis=-1)  # (..., 2, N, S)
+    partner_any = mask.any(axis=-1).any(axis=-1)  # (..., K, N)
+    sector_any = mask.any(axis=-1)  # (..., K, N, S)
     ones = jnp.ones(mask.shape[:-4] + (1,), dtype=bool)
-    kind_mask = jnp.concatenate([ones, partner_any.any(axis=-1)], axis=-1)  # (..., 3)
+    kind_mask = jnp.concatenate([ones, partner_any.any(axis=-1)], axis=-1)  # (..., K+1)
     return kind_mask, partner_any, sector_any
 
 
@@ -209,7 +217,7 @@ def sample_from_logits(logits_dict, mask, key):
     rows = f["kind"].shape[0]
     k1, k2, k3, k4 = jax.random.split(key, 4)
     kind = _pick(f["kind"], f["kind_mask"], jax.random.gumbel(k1, f["kind"].shape))
-    kind_idx = jnp.clip(kind - 1, 0, 1)
+    kind_idx = jnp.clip(kind - 1, 0, f["partner_any"].shape[-2] - 1)
     partner_mask = _gather_kind(f["partner_any"], kind_idx)
     partner = _pick(f["partner"], partner_mask, jax.random.gumbel(k2, f["partner"].shape))
     sector_mask_all = f["sector_any"]
@@ -236,7 +244,7 @@ def greedy_actions(params, x, mask, num_actors, num_sectors, action_budget):
     f = _flatten(out, mask)
     rows = f["kind"].shape[0]
     kind = _pick(f["kind"], f["kind_mask"])
-    kind_idx = jnp.clip(kind - 1, 0, 1)
+    kind_idx = jnp.clip(kind - 1, 0, f["partner_any"].shape[-2] - 1)
     partner = _pick(f["partner"], _gather_kind(f["partner_any"], kind_idx))
     r = jnp.arange(rows)
     sector = _pick(f["sector"], f["sector_any"][r, kind_idx, partner])
@@ -265,8 +273,10 @@ def log_prob_from_logits(out, mask, actions):
     act = f["actions"]
     kind, partner, sector, tier = act[:, 0], act[:, 1], act[:, 2], act[:, 3]
     kind_lp_all = jax.nn.log_softmax(_masked(f["kind"], f["kind_mask"]), axis=-1)
-    kind_lp = jnp.take_along_axis(kind_lp_all, jnp.clip(kind, 0, 2)[:, None], axis=-1)[:, 0]
-    kind_idx = jnp.clip(kind - 1, 0, 1)
+    kind_lp = jnp.take_along_axis(
+        kind_lp_all, jnp.clip(kind, 0, f["kind_mask"].shape[-1] - 1)[:, None], axis=-1
+    )[:, 0]
+    kind_idx = jnp.clip(kind - 1, 0, f["partner_any"].shape[-2] - 1)
     partner_mask, sector_mask, tier_mask = _conditional_masks(f, kind_idx, partner, sector)
     partner_lp_all = jax.nn.log_softmax(_masked(f["partner"], partner_mask), axis=-1)
     partner_lp = jnp.take_along_axis(partner_lp_all, jnp.clip(partner, 0, partner_lp_all.shape[-1] - 1)[:, None], axis=-1)[:, 0]
@@ -294,7 +304,7 @@ def entropy_from_logits(out, mask):
 
     h_kind, p_kind = ent(f["kind"], f["kind_mask"])
     total = h_kind
-    for branch in range(2):
+    for branch in range(f["partner_any"].shape[-2]):
         p_branch = p_kind[:, branch + 1]
         partner_allowed = f["partner_any"][:, branch]
         lp_p = jax.nn.log_softmax(_masked(f["partner"], partner_allowed), axis=-1)

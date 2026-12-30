@@ -50,8 +50,18 @@ def _tier_for_gap(gap, ctx):
     return "high"
 
 
+_MASK_KEYS = {
+    "raise_tariff": "raise",
+    "cut_tariff": "cut",
+    "propose_deal": "propose_deal",
+    "accept_deal": "accept_deal",
+    "grant_exemption": "exemption",
+    "file_dispute": "dispute",
+}
+
+
 def _legal_action(ctx, kind, partner, sector, preferred_tier):
-    mask_key = "raise" if kind == "raise_tariff" else "cut"
+    mask_key = _MASK_KEYS.get(kind, "cut")
     entry = ctx["mask"].get(mask_key, {}).get(partner, {}).get(sector, {})
     tier = _pick_tier(entry, preferred_tier)
     if tier is None:
@@ -59,16 +69,45 @@ def _legal_action(ctx, kind, partner, sector, preferred_tier):
     return {"type": kind, "partner": partner, "sector": sector, "tier": tier}
 
 
+def _legal_subsidy(ctx, sector, preferred_tier="medium"):
+    entry = ctx["mask"].get("subsidize", {}).get(sector, {})
+    tier = _pick_tier(entry, preferred_tier)
+    if tier is None:
+        return None
+    return {"type": "subsidize", "sector": sector, "tier": tier}
+
+
+def _credibility(ctx, partner):
+    cred = ctx["observation"].get("credibility") or {}
+    return float(cred.get(partner, 0.5))
+
+
+def _accept_proposals(ctx, scored, min_credibility, score=5.0):
+    """Score accept_deal for each incoming proposal above a trust floor."""
+    partners = _partners(ctx)
+    for prop in ctx["observation"].get("incoming_proposals", []):
+        proposer = prop.get("proposer")
+        sector = prop.get("sector")
+        if proposer not in partners or _credibility(ctx, proposer) < min_credibility:
+            continue
+        action = _legal_action(ctx, "accept_deal", proposer, sector, "low")
+        if action is not None:
+            scored.append((score, action))
+
+
 def _finish(ctx, scored_actions):
     """scored_actions: [(score, action)] -> top-budget actions or do-nothing."""
     budget = _budget(ctx)
     if budget <= 0 or not scored_actions:
         return [{"type": "do_nothing"}]
-    ordered = sorted(scored_actions, key=lambda item: (-item[0], item[1]["partner"], item[1]["sector"]))
+    ordered = sorted(
+        scored_actions,
+        key=lambda item: (-item[0], item[1].get("partner", ""), item[1]["sector"]),
+    )
     actions = []
     seen = set()
     for _score, action in ordered:
-        cell = (action["partner"], action["sector"])
+        cell = (action.get("partner", ""), action["sector"])
         if cell in seen:
             continue
         seen.add(cell)
@@ -90,16 +129,24 @@ def tit_for_tat(contexts, rngs=None):
     for ctx in contexts:
         proportion = float(ctx["personality"]["retaliation_proportion"])
         scored = []
+        worst = (0.0, None, None)
         for partner, feat in _partners(ctx).items():
             for sector in ctx["observation"]["sectors"]:
                 incoming = float(feat["incoming_tariffs_by_sector"][sector])
                 own = float(feat["own_tariffs_by_sector"][sector])
+                if incoming > worst[0]:
+                    worst = (incoming, partner, sector)
                 target = incoming * proportion
                 if incoming <= 0 or target <= own + 1e-12:
                     continue
                 action = _legal_action(ctx, "raise_tariff", partner, sector, _tier_for_gap(target - own, ctx))
                 if action is not None:
                     scored.append((incoming, action))
+        _accept_proposals(ctx, scored, 0.45)
+        if worst[0] > 0.3 and worst[1] is not None and _credibility(ctx, worst[1]) < 0.6:
+            action = _legal_action(ctx, "file_dispute", worst[1], worst[2], "low")
+            if action is not None:
+                scored.append((worst[0] * 0.5, action))
         out[ctx["actor"]] = _finish(ctx, scored)
     return out
 
@@ -126,6 +173,16 @@ def hawk(contexts, rngs=None):
                 action = _legal_action(ctx, "raise_tariff", partner, sector, preferred)
                 if action is not None:
                     scored.append((score, action))
+        _accept_proposals(ctx, scored, 0.8)
+        lobby = ctx["observation"]["sector_features"]
+        best_sector = max(
+            ctx["observation"]["sectors"],
+            key=lambda s: float(priorities.get(s, 0.5)) * float(lobby[s]["lobbying"]),
+        )
+        subsidy = _legal_subsidy(ctx, best_sector, "high" if aggression >= 0.7 else "medium")
+        if subsidy is not None:
+            top = max((s for s, _a in scored), default=0.0)
+            scored.append((top * 0.5, subsidy))
         scored.sort(key=lambda item: -item[0])
         if scored and aggression >= 0.7 and _budget(ctx) > 0:
             top_score, top_action = scored[0]
@@ -157,6 +214,13 @@ def dove(contexts, rngs=None):
                 action = _legal_action(ctx, "cut_tariff", partner, sector, preferred)
                 if action is not None:
                     scored.append((own * (0.5 + lobby), action))
+        _accept_proposals(ctx, scored, 0.25)
+        if 0.25 <= worst_incoming[0] < 0.5 and worst_incoming[1] is not None:
+            prop_partner, prop_sector = worst_incoming[1]
+            if _credibility(ctx, prop_partner) >= 0.3:
+                action = _legal_action(ctx, "propose_deal", prop_partner, prop_sector, "low")
+                if action is not None:
+                    scored.append((1.0, action))
         if scored:
             out[ctx["actor"]] = _finish(ctx, scored)
         elif worst_incoming[0] > 0.5 and worst_incoming[1] is not None:
@@ -226,6 +290,44 @@ def utility(contexts, rngs=None):
                     action = _legal_action(ctx, "cut_tariff", partner, sector, preferred)
                     if action is not None and cut_score > UTILITY_THRESHOLD:
                         scored.append((cut_score, action))
+        partners = _partners(ctx)
+        for prop in ctx["observation"].get("incoming_proposals", []):
+            proposer = prop.get("proposer")
+            sector = prop.get("sector")
+            if proposer not in partners or _credibility(ctx, proposer) < 0.35:
+                continue
+            incoming = float(partners[proposer]["incoming_tariffs_by_sector"][sector])
+            if incoming <= 0:
+                continue
+            action = _legal_action(ctx, "accept_deal", proposer, sector, "low")
+            if action is not None:
+                scored.append((5.0, action))
+        worst_incoming = (0.0, None, None)
+        for partner, feat in partners.items():
+            for sector in ctx["observation"]["sectors"]:
+                incoming = float(feat["incoming_tariffs_by_sector"][sector])
+                if incoming > worst_incoming[0]:
+                    worst_incoming = (incoming, partner, sector)
+        if (
+            worst_incoming[0] >= 0.25 and worst_incoming[1] is not None
+            and float(personality["deal_seeking"]) >= 0.4
+            and _credibility(ctx, worst_incoming[1]) >= 0.4
+        ):
+            action = _legal_action(ctx, "propose_deal", worst_incoming[1], worst_incoming[2], "low")
+            if action is not None:
+                scored.append((1.0, action))
+        if worst_incoming[0] >= 0.4 and worst_incoming[1] is not None and _credibility(ctx, worst_incoming[1]) < 0.5:
+            action = _legal_action(ctx, "file_dispute", worst_incoming[1], worst_incoming[2], "low")
+            if action is not None:
+                scored.append((0.4, action))
+        lobby_sector = max(
+            ctx["observation"]["sectors"],
+            key=lambda s: float(ctx["observation"]["sector_features"][s]["lobbying"]),
+        )
+        if float(ctx["observation"]["sector_features"][lobby_sector]["lobbying"]) >= 1.3:
+            subsidy = _legal_subsidy(ctx, lobby_sector, "medium")
+            if subsidy is not None:
+                scored.append((0.3, subsidy))
         out[actor] = _finish(ctx, scored)
     return out
 
@@ -261,7 +363,18 @@ def opportunist(contexts, rngs=None):
                     score = level * exports / output
                     if score > best[0]:
                         best = (score, (exporter, sector))
-        if best[1] is not None and best[0] > 0.001:
+        accepted = None
+        for prop in obs.get("incoming_proposals", []):
+            proposer = prop.get("proposer")
+            sector = prop.get("sector")
+            exports = obs["baseline_exports_by_actor"].get(proposer, {}).get(sector, 0.0)
+            if exports > 0 and _credibility(ctx, proposer) >= 0.4:
+                accepted = _legal_action(ctx, "accept_deal", proposer, sector, "low")
+                if accepted is not None:
+                    break
+        if accepted is not None:
+            out[actor] = [accepted]
+        elif best[1] is not None and best[0] > 0.001:
             exporter, sector = best[1]
             action = _legal_action(ctx, "raise_tariff", exporter, sector, "low")
             out[actor] = [action] if action is not None else [{"type": "do_nothing"}]

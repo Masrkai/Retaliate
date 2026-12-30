@@ -12,6 +12,7 @@ from tradewar.engine.multi_country import SCHEMA_VERSION
 __all__ = [
     "SCHEMA_VERSION",
     "ACTION_TYPES",
+    "ACTION_KINDS",
     "TIERS",
     "PERSONALITY_FIELDS",
     "default_personality",
@@ -19,7 +20,17 @@ __all__ = [
     "validate_action",
 ]
 
-ACTION_TYPES = ("raise_tariff", "cut_tariff", "do_nothing")
+# Schema v2 factored vocabulary (order matches the JAX kind codes 1..7).
+ACTION_KINDS = (
+    "raise_tariff",
+    "cut_tariff",
+    "propose_deal",
+    "accept_deal",
+    "grant_exemption",
+    "file_dispute",
+    "subsidize",
+)
+ACTION_TYPES = ACTION_KINDS + ("do_nothing",)
 TIERS = ("low", "medium", "high")
 PERSONALITY_FIELDS = (
     "aggression",
@@ -50,7 +61,12 @@ def validate_action(action, actor, actors, sectors):
     partner = action.get("partner")
     sector = action.get("sector")
     tier = action.get("tier", "medium")
-    if partner == actor or partner not in actors:
+    if kind == "subsidize":
+        # Subsidy targets the actor's own sector; partner is optional and
+        # must be the actor itself when present.
+        if partner is not None and partner != actor:
+            raise ValueError(f"invalid partner for {actor}: {partner}")
+    elif partner == actor or partner not in actors:
         raise ValueError(f"invalid partner for {actor}: {partner}")
     if sector not in sectors:
         raise ValueError(f"invalid sector: {sector}")

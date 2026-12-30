@@ -50,6 +50,7 @@ def validate_scenario(scenario):
 def apply_scenario(cfg, scenario):
     """Fresh initial state with the preset's tariff cells applied."""
     state = multi_country.initial_state(cfg)
+    state["scenario"] = scenario
     ceiling = float(cfg["tariff_ceiling"])
     for actor, partners in scenario.get("initial_tariffs", {}).items():
         for partner, sectors in partners.items():

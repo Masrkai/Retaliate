@@ -35,6 +35,7 @@ class TestLearnedPolicy(unittest.TestCase):
         cls.params = init_params(
             jax.random.PRNGKey(4), int(x.shape[-1]), cls.env.num_actors,
             cls.env.num_sectors, cls.env.action_budget, hidden=32,
+            num_kinds=cls.env.num_kinds,
         )
         cls.state = state
 
@@ -46,11 +47,14 @@ class TestLearnedPolicy(unittest.TestCase):
         flat_mask = np.broadcast_to(mask, lead + mask.shape[-4:]).reshape(-1, *mask.shape[-4:])
         for row, a in enumerate(flat_acts):
             kind, partner, sector, tier = (int(v) for v in a)
-            self.assertIn(kind, (0, 1, 2))
+            self.assertIn(kind, range(8))
             if kind == 0:
                 continue
             actor = row // acts.shape[-2]
-            self.assertNotEqual(actor, partner)
+            if kind == 7:  # subsidize targets own sector
+                self.assertEqual(actor, partner)
+            else:
+                self.assertNotEqual(actor, partner)
             self.assertTrue(
                 bool(flat_mask[actor, kind - 1, partner, sector, tier]),
                 f"illegal action {a} for actor idx {actor}",
@@ -159,11 +163,24 @@ class TestLearnedPolicy(unittest.TestCase):
                 validate_action(action, actor, ctx["observation"]["actors"], ctx["observation"]["sectors"])
                 if action["type"] == "do_nothing":
                     continue
-                kind_key = "raise" if action["type"] == "raise_tariff" else "cut"
-                self.assertTrue(
-                    ctx["mask"][kind_key][action["partner"]][action["sector"]][action["tier"]],
-                    f"{actor} illegal {action}",
-                )
+                kind_keys = {
+                    "raise_tariff": "raise",
+                    "cut_tariff": "cut",
+                    "propose_deal": "propose_deal",
+                    "accept_deal": "accept_deal",
+                    "grant_exemption": "exemption",
+                    "file_dispute": "dispute",
+                }
+                if action["type"] == "subsidize":
+                    self.assertTrue(
+                        ctx["mask"]["subsidize"][action["sector"]][action["tier"]],
+                        f"{actor} illegal {action}",
+                    )
+                else:
+                    self.assertTrue(
+                        ctx["mask"][kind_keys[action["type"]]][action["partner"]][action["sector"]][action["tier"]],
+                        f"{actor} illegal {action}",
+                    )
 
 
 if __name__ == "__main__":

@@ -34,8 +34,9 @@ from tradewar.training.policy import SCHEMA_VERSION, load_checkpoint
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CLASSICAL_CORES = ("tit_for_tat", "hawk", "dove", "utility", "opportunist")
 DEFAULT_CHECKPOINTS = (
-    ("m4_bc", "models/m4_bc.npz"),
-    ("m4_ppo_long2", "models/m4_ppo_long2.npz"),
+    ("v2_bc", "models/m4_bc.npz"),
+    ("v2_ppo", "models/v2_ppo.npz"),
+    ("v2_ppo_long", "models/v2_ppo_long.npz"),
 )
 ELO_K = 32.0
 ELO_START = 1500.0

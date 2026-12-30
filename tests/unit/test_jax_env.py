@@ -35,6 +35,10 @@ class TestJaxEnv(unittest.TestCase):
         from tradewar.envs.jax_env import JaxTradeWarEnv
 
         cls.cfg = multi_country.load_config()
+        # Shock draw sequences are env-specific (documented in jax_env);
+        # equivalence here covers the deterministic mechanics. Forced-shock
+        # equivalence lives in test_v2_mechanics.py.
+        cls.cfg["shocks"] = dict(cls.cfg.get("shocks") or {}, enabled=False)
         cls.env = JaxTradeWarEnv(cls.cfg, episode_length=20)
         cls.key = jax.random.PRNGKey(7)
 
@@ -215,13 +219,13 @@ class TestJaxEnv(unittest.TestCase):
                     for k, s in enumerate(self.env.sector_ids)
                 }
         got = np.asarray(self.env.build_mask(jax_state)["mask"])
-        self.assertEqual(got.shape, (8, 2, 8, 5, 3))
+        self.assertEqual(got.shape, (8, 7, 8, 5, 3))
         for i, actor in enumerate(self.env.actor_ids):
             want = multi_country.build_mask(oracle_state, self.cfg, actor)
             self.assertTrue(want["do_nothing"])
             for j, partner in enumerate(self.env.actor_ids):
                 if partner == actor:
-                    self.assertFalse(got[i, :, j].any())
+                    self.assertFalse(got[i, :6, j].any())
                     continue
                 for k, sector in enumerate(self.env.sector_ids):
                     for t_idx, tier in enumerate(("low", "medium", "high")):
@@ -234,6 +238,24 @@ class TestJaxEnv(unittest.TestCase):
                             bool(got[i, 1, j, k, t_idx]),
                             want["cut"][partner][sector][tier],
                             f"{actor} cut {partner} {sector} {tier}",
+                        )
+                        for kind_idx, key in (
+                            (2, "propose_deal"),
+                            (3, "accept_deal"),
+                            (4, "exemption"),
+                            (5, "dispute"),
+                        ):
+                            self.assertEqual(
+                                bool(got[i, kind_idx, j, k, t_idx]),
+                                want[key][partner][sector][tier],
+                                f"{actor} {key} {partner} {sector} {tier}",
+                            )
+                for k, sector in enumerate(self.env.sector_ids):
+                    for t_idx, tier in enumerate(("low", "medium", "high")):
+                        self.assertEqual(
+                            bool(got[i, 6, i, k, t_idx]),
+                            want["subsidize"][sector][tier],
+                            f"{actor} subsidize {sector} {tier}",
                         )
 
     def test_shapes_done_and_zero_episode(self):

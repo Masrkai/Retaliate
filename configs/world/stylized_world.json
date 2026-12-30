@@ -24,6 +24,10 @@
     "employment_weight": 0.4
   },
   "reward": {"collapse_threshold": 0.5, "collapse_penalty": 1.0},
+  "deal": {"duration_turns": 8, "propose_cost": 10.0, "exemption_cost": 10.0, "credibility": {"start": 0.5, "kept": 0.05, "broken": 0.15, "drift": 0.05}},
+  "subsidy": {"duration_turns": 4, "boost": {"low": 0.02, "medium": 0.05, "high": 0.10}, "debit_gdp_fraction": {"low": 0.005, "medium": 0.01, "high": 0.02}, "costs": {"low": 10.0, "medium": 15.0, "high": 20.0}},
+  "dispute": {"cost": 5.0, "pressure": 1.0, "decay": 0.5},
+  "shocks": {"enabled": true, "probability_per_turn": 0.1, "cooldown_turns": 4, "kinds": {"commodity_price_spike": {"magnitude": 0.10, "duration_turns": 2}, "supply_chain_disruption": {"magnitude": 0.10, "duration_turns": 3}, "currency_swing": {"magnitude": 0.08, "duration_turns": 2}, "demand_slump": {"magnitude": 0.05, "duration_turns": 3}}},
   "sectors": [
     {"id": "agri_food", "name": "Agri-food"},
     {"id": "energy", "name": "Energy"},

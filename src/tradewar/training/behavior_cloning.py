@@ -40,7 +40,7 @@ def load_bc_config(path=None):
         return json.load(f)
 
 
-def _jax_state_from_oracle(env, state, key):
+def _jax_state_from_oracle(env, state, key, cfg=None):
     n, s = env.num_actors, env.num_sectors
     tariffs = np.zeros((n, n, s))
     for i, importer in enumerate(env.actor_ids):
@@ -50,6 +50,44 @@ def _jax_state_from_oracle(env, state, key):
     approval = np.array([float(state["approval"][a]) for a in env.actor_ids])
     capital = np.array([float(state["political_capital"][a]) for a in env.actor_ids])
     reserves = np.array([float(state["reserves"][a]) for a in env.actor_ids])
+    aidx = {a: i for i, a in enumerate(env.actor_ids)}
+    sidx = {x: k for k, x in enumerate(env.sector_ids)}
+    proposals = np.zeros((n, n, s), dtype=bool)
+    prop_expiry = np.zeros((n, n, s), dtype=np.int32)
+    for prop in state.get("proposals", []):
+        proposals[aidx[prop["proposer"]], aidx[prop["partner"]], sidx[prop["sector"]]] = True
+        prop_expiry[aidx[prop["proposer"]], aidx[prop["partner"]], sidx[prop["sector"]]] = int(prop.get("expires_turn", 0))
+    deal_level = np.full((n, n, s), -1.0)
+    deal_expiry = np.zeros((n, n, s), dtype=np.int32)
+    for deal in state.get("deals", []):
+        p, q, k = aidx[deal["proposer"]], aidx[deal["partner"]], sidx[deal["sector"]]
+        deal_level[p, q, k] = float(deal["proposer_level"])
+        deal_level[q, p, k] = float(deal["partner_level"])
+        deal_expiry[p, q, k] = deal_expiry[q, p, k] = int(deal["expires_turn"])
+    credibility = np.full((n, n), env.mech["credibility_start"])
+    for key_str, value in (state.get("credibility") or {}).items():
+        a, b = key_str.split("|")
+        credibility[aidx[a], aidx[b]] = credibility[aidx[b], aidx[a]] = float(value)
+    dispute = np.zeros((n, s))
+    for actor, sectors in (state.get("dispute_pressure") or {}).items():
+        for sector, value in sectors.items():
+            dispute[aidx[actor], sidx[sector]] = float(value)
+    sub_boost = np.zeros((n, s))
+    sub_remain = np.zeros((n, s), dtype=np.int32)
+    for actor, sectors in (state.get("subsidies") or {}).items():
+        for sector, entry in sectors.items():
+            sub_boost[aidx[actor], sidx[sector]] = float(entry.get("boost", 0.0))
+            sub_remain[aidx[actor], sidx[sector]] = int(entry.get("remaining", 0))
+    from tradewar.envs.jax_env import SHOCK_KINDS
+
+    shock = state.get("shock") or {}
+    shock_kind = SHOCK_KINDS.index(shock["kind"]) + 1 if shock.get("kind") in SHOCK_KINDS else 0
+    last_dir = np.zeros((n, n, s), dtype=np.int32)
+    last_dir_turn = np.full((n, n, s), -100, dtype=np.int32)
+    for key_str, entry in (state.get("last_direction") or {}).items():
+        actor, partner, sector = key_str.split("|")
+        last_dir[aidx[actor], aidx[partner], sidx[sector]] = int(entry[0])
+        last_dir_turn[aidx[actor], aidx[partner], sidx[sector]] = int(entry[1])
     return EnvState(
         tariffs=jnp.asarray(tariffs),
         approval=jnp.asarray(approval),
@@ -57,6 +95,21 @@ def _jax_state_from_oracle(env, state, key):
         reserves=jnp.asarray(reserves),
         turn=jnp.asarray(int(state["turn"]), dtype=jnp.int32),
         rng=key,
+        proposals=jnp.asarray(proposals),
+        proposal_expiry=jnp.asarray(prop_expiry),
+        deal_level=jnp.asarray(deal_level),
+        deal_expiry=jnp.asarray(deal_expiry),
+        credibility=jnp.asarray(credibility),
+        dispute_pressure=jnp.asarray(dispute),
+        subsidy_boost=jnp.asarray(sub_boost),
+        subsidy_remaining=jnp.asarray(sub_remain),
+        shock_kind=jnp.asarray(shock_kind, dtype=jnp.int32),
+        shock_actor=jnp.asarray(aidx.get(shock.get("actor"), -1), dtype=jnp.int32),
+        shock_magnitude=jnp.asarray(float(shock.get("magnitude", 0.0))),
+        shock_remaining=jnp.asarray(int(shock.get("remaining", 0)), dtype=jnp.int32),
+        shock_cooldown=jnp.asarray(int(state.get("shock_cooldown", 0)), dtype=jnp.int32),
+        last_dir=jnp.asarray(last_dir),
+        last_dir_turn=jnp.asarray(last_dir_turn),
     )
 
 
@@ -121,7 +174,7 @@ def train_bc(env, dataset, cfg, params=None, key=None):
     key = key if key is not None else jax.random.PRNGKey(int(cfg.get("seed", 0)))
     n, s, k = env.num_actors, env.num_sectors, env.action_budget
     if params is None:
-        params = init_params(key, dataset["features"].shape[-1], n, s, k, int(cfg.get("hidden_width", 128)))
+        params = init_params(key, dataset["features"].shape[-1], n, s, k, int(cfg.get("hidden_width", 128)), num_kinds=getattr(env, "num_kinds", 3))
     state = adam_init(params)
     lr = float(cfg.get("learning_rate", 1e-3))
     batch = int(cfg.get("batch_size", 1024))

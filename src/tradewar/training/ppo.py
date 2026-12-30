@@ -90,7 +90,7 @@ def train_ppo(env, cfg, params=None, key=None, personalities=None, log=print, ev
 
     x0 = build_features(env, env.observation(env.reset(jax.random.PRNGKey(0))), pers)
     if params is None:
-        params = init_params(key, int(x0.shape[-1]), n, s, k, int(cfg.get("hidden_width", 128)))
+        params = init_params(key, int(x0.shape[-1]), n, s, k, int(cfg.get("hidden_width", 128)), num_kinds=getattr(env, "num_kinds", 3))
     opt_state = adam_init(params)
 
     def loss_fn(p, xb, mb, ab, old_lp, adv, ret):
