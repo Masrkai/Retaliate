@@ -608,6 +608,27 @@ found by the new tests were fixed with regression tests:
 bundle slot accounting, retaliate mask legality) and
 `tools/build_baseline.py` (TRAINS column key always rejecting valid CSVs).
 
+## Engine-status tests round 3 (2027-01-02, retire / cross-check / ship)
+
+Implemented: KNOWN removals - `validate_config` semantic ranges
+enforced at load (KNOWN-8, pins flipped in
+`test_engine_validation_characterization.py`), `_normalize_state`
+preserves `reputation_current` (KNOWN-9), `docs/parameters.md`
+lobbying/history rows corrected (KNOWN-12). Cross-checks:
+default-run short multi-seed randomized Python/JAX differential
+sequences, generated-shock spell structure in both engines with the
+KNOWN-11 divergence classified (per-turn fresh Random over cfg kinds
+vs threaded PRNG over fixed kinds; unification deferred), and
+two-country oracle over seeded-random tariff pairs
+(`test_differential_fuzz.py`). Ship path: all three scenario presets
+played to terminal win and lose paths, save/load/continue equals
+uninterrupted play (one boundary pinned as KNOWN-13: an expiring
+modifier is dropped on load recompute), replay/file round-trip at
+full length (`test_fullgame_persistence.py`), and multi-seed advisory
+reporting with engagement counts (warns only). Registry in
+`docs/testing.md` shrinks from 12 KNOWN rows to 10 (8/9/12 removed,
+13 added). Long tests remain opt-in via `RETALIATE_LONG_TESTS=1`.
+
 ## Definition of done for this phase
 
 - Every non-parked item in `docs/questions.md` sections 1 to 6,

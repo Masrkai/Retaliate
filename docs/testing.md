@@ -58,12 +58,16 @@ default.
 | KNOWN-5 | Global pass-through/elasticity/input-share/diversion are interim starting points, not sector-locked literature values | `test_known_limitations.TestDeferredCalibration.test_interim_global_parameters_are_pinned_starting_points` | `docs/parameters.md` section 1 | Sector lock replaces globals with per-sector values |
 | KNOWN-6 | World-config `schema_version: 1` is a different field from agent/checkpoint schema v3 | `test_known_limitations.TestSchemaAndCheckpointLimitation.test_world_config_schema_is_not_the_agent_schema` | `src/tradewar/engine/multi_country.py` header | Either schema bumps - update both numbers here deliberately |
 | KNOWN-7 | v3 learned policy ships as Hard without a rerun league/exploiter check; passive/do-nothing cores remain near-optimal baselines | `test_known_limitations.TestLearnedPresetDisclosure` (roster-note disclosure) | `docs/training.md` section 1 (M9); `configs/agents/classical_roster.json` hard note | v3 league/exploiter rerun done and roster note updated |
-| KNOWN-8 | `validate_config` is structural only: semantic ranges (GDP/openness signs, pass-through > 1, zero elasticity, tier-step shape, shock/capacity numbers, unknown `sector_params` keys) are unchecked; sparse `row_export_mix` and all-zero lobbying pass load and fail at first use | `test_engine_validation_characterization.TestUnvalidatedSemanticsPinned`, `test_sparse_row_export_mix_passes_validation_fails_at_flows`, `test_zero_lobbying_passes_validation_fails_at_weights` | `docs/parameters.md` section 1 ranges are targets, not enforced invariants | Validator gains range checks deliberately (each pinned acceptance becomes a rejection test) |
-| KNOWN-9 | `_normalize_state` resets `reputation_current` to `{}` before recomputing outcomes, so reputation reward reads 0 after load until the next `end_turn` | `test_engine_legality_lifecycle.TestNormalizeAndPersistence.test_normalize_resets_reputation_current_quirk` | `src/tradewar/engine/multi_country.py` `_normalize_state` | Load preserves `reputation_current` deliberately |
 | KNOWN-10 | Metrics `trade_balance_bn` counts ROW-sourced imports but only modeled-actor exports (asymmetric by construction) | `test_engine_legality_lifecycle.TestMetricsAndTerminal.test_metrics_identities_and_history_cap` | `src/tradewar/engine/multi_country.py` `_sync_metrics` | Definition changed deliberately in engine, JAX obs, and UI together |
-| KNOWN-11 | Generated shock draw sequences differ between Python and JAX engines by design; parity covers forced shocks only | `test_jax_parity_matrix.TestJaxParityMatrix.test_generated_shocks_are_valid_and_finite`; forced equivalence in `test_v2_mechanics.TestJaxV2` | `tests/unit/test_jax_env.py` setUpClass comment; `src/tradewar/envs/jax_env.py` | Unified seeded shock draw implemented in both engines |
-| KNOWN-12 | `docs/parameters.md` rows without an exact config home drift: lobbying authored range stated 0.5-2.0 vs shipped raw min 0.2; history window stated 3-6 turns vs observation cap 20 | `test_status_oracles.TestParameterSync.test_lobbying_weights_normalized_mean_one`; `test_engine_legality_lifecycle.TestObservationContract` (history cap 20) | `docs/parameters.md` section 1 | Parameters rows corrected or config/code aligned deliberately |
+| KNOWN-11 | Generated shock draw sequences differ between Python and JAX by construction (round-3 taxonomy): Python draws from a fresh `Random(cfg seed, turn)` over the cfg kinds keys (actor drawn only for `currency_swing`); JAX draws from a threaded PRNG key over the fixed four `SHOCK_KINDS` (actor always drawn). Lifecycle structure (spell starts at probability 1, duration+cooldown spacing, magnitudes, finiteness) is common contract; exact sequences are not. Parity covers forced shocks only | `test_differential_fuzz.TestRandomDifferentialPythonJax.test_generated_shock_spell_structure_both_engines`; `test_jax_parity_matrix` generated-shock validity; forced equivalence in `test_v2_mechanics.TestJaxV2` | `src/tradewar/engine/multi_country.py` `_advance_shock`; `src/tradewar/envs/jax_env.py` shock draw | Unified per-turn hash draw implemented in both engines |
+| KNOWN-13 | Save/load recomputes outcomes from the stored post-turn state, dropping a modifier (shock/subsidy window) that was active during the boundary turn but already expired when stored; loaded outcomes differ for that one boundary turn (seed-7 episode split 6: USA welfare off by 0.024) and reconverge after the next `end_turn`. Tariffs/meters/reputation always survive load exactly | `test_fullgame_persistence.TestPersistenceEquivalence.test_save_load_continue_equals_uninterrupted` split-6 pin | `src/tradewar/engine/multi_country.py` `_normalize_state`; shocks/subsidies countdown in `end_turn` | Last-turn active modifier values stored in state (or outcomes preserved on load when present) |
 
+Removed in round 3: KNOWN-8 (validator semantic ranges now enforced at
+load; `TestSemanticRangesEnforced` in
+`test_engine_validation_characterization.py`), KNOWN-9
+(`reputation_current` preserved on load), KNOWN-12
+(`docs/parameters.md` lobbying/history rows corrected to shipped
+values).
 
 Measured training numbers (Elo rankings, paired-seed margins, the -0.535
 max-tariff baseline) are report artifacts (`models/*_report.json`,
@@ -89,6 +93,22 @@ reverse-direction proposals; retaliate bundles consuming cell budget
 instead of one slot; Python retaliate mask legality (capital/ceiling)
 diverging from the JAX mask; `load_trains_matrices` always rejecting
 valid CSVs (wrong column key). Test names live in the files above.
+
+## Round 3 pinning map (2027-01-02 retire / cross-check / ship)
+
+| File | Pins |
+|------|------|
+| `tests/unit/test_differential_fuzz.py` (3) | Default-run short multi-seed randomized Python/JAX differential sequences (shocks off, tariffs/approval/capital/reserves/reward per turn); generated-shock spell structure in both engines (KNOWN-11 taxonomy); two-country oracle over seeded-random tariff pairs |
+| `tests/unit/test_fullgame_persistence.py` (5) | All three scenario presets played to terminal: do-nothing wins at turn 20, scripted hawk-all loses by approval; save/load/continue equals uninterrupted at splits 3/6/9 (KNOWN-13 pin at split 6); replay and `save_game` file round-trip equality at full length |
+| `tests/balance/test_stylized_facts_advisory.py` (+1) | Multi-seed (0-3) advisory reporting with engaged/violated counts per fact; direction warns only, structural soundness hard |
+| `test_engine_validation_characterization.py` (flipped) | KNOWN-8 removal: round-2 acceptances are now load-time rejections (`TestSemanticRangesEnforced`) |
+| `test_engine_legality_lifecycle.py` (flipped) | KNOWN-9 removal: `test_normalize_preserves_reputation_current` |
+
+Src changes landed with round 3 (each with its flipped/pinning test):
+`validate_config` semantic ranges in `multi_country.py`;
+`_normalize_state` preserves `reputation_current`. KNOWN-11 shock
+unification deliberately not attempted: sequences classified and
+pinned (above), forced-shock parity unchanged.
 
 ## Rules for new tests
 

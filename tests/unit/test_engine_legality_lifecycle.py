@@ -395,18 +395,18 @@ class TestNormalizeAndPersistence(unittest.TestCase):
         self.assertIn("outcomes", normalized)
         self.assertIn("metrics", normalized)
 
-    def test_normalize_resets_reputation_current_quirk(self):
-        # Why (pinned quirk, not endorsed): _normalize_state clears
+    def test_normalize_preserves_reputation_current(self):
+        # Why (round 3, KNOWN-9 removal): _normalize_state used to clear
         # reputation_current before recomputing outcomes, so a loaded
-        # state's last-turn reputation reward reads 0 until the next
-        # end_turn. Pinning makes removing the quirk a visible change;
-        # candidate KNOWN entry for docs/testing.md.
+        # state's last-turn reputation reward read 0 until the next
+        # end_turn. Load must now preserve it, matching save/load
+        # continuity (see the round-3 persistence equivalence tests).
         state, cfg = _state()
         state["reputation_current"] = {"USA": -0.15}
         normalized = multi_country._normalize_state(state, cfg)
-        self.assertEqual(normalized["reputation_current"], {})
+        self.assertEqual(normalized["reputation_current"], {"USA": -0.15})
         self.assertEqual(
-            normalized["outcomes"]["countries"]["USA"]["reward_components"]["reputation"], 0.0)
+            normalized["outcomes"]["countries"]["USA"]["reward_components"]["reputation"], -0.15)
 
     def test_json_round_trip_preserves_v2_v3_state(self):
         # Why: the file protocol persists state as JSON between Godot

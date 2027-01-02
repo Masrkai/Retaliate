@@ -26,7 +26,7 @@ not measured facts. Measure early and revise.
 | Approval scale, start, baseline | 0 to 100 scale; start 50; baseline 50 *(starting points)* | One political meter (Mechanics 5.8) |
 | Approval weights (price / employment / win) | 0.6 / 0.4 / 0 *(starting points)* | No nationalism/"win" term in v1; sweep price weight (section 5) |
 | Approval drift-back | 0.10 of gap to baseline per turn *(starting point)* | Closes 10 percent of remaining gap each turn; sweep 0.05 to 0.20 |
-| Lobbying multiplier per sector | 0.5 to 2.0, country mean normalized to 1.0 *(starting point)* | Shape in Mechanics 5.6; per-actor values authored with Person 3 |
+| Lobbying multiplier per sector | Positive weights (shipped raw values 0.2 to 1.6), country mean normalized to 1.0 *(starting point)* | Shape in Mechanics 5.6; per-actor values authored with Person 3; validator rejects negative entries and an all-zero vector at load |
 | Political capital stock and regeneration | Cap 100, start 100, regenerate 20 per turn *(starting points)* | Action masked when stock is below cost; `do nothing` always legal |
 | Political capital costs | Tariff per cell low/med/high 5/10/15; retaliate pays per targeted cell; deal 10; exemption 10; subsidize 10/15/20; dispute 5; join/leave bloc 15; do nothing 0 *(starting points)* | Retaliate cost sums over targeted cells (Mechanics 5.1, 5.10) |
 | Reserves floor | 0, no borrowing *(decision)* | Subsidies debit reserves and are masked when reserves cannot pay (Mechanics 5.7) |
@@ -49,7 +49,7 @@ not measured facts. Measure early and revise.
 | Shock: supply-chain disruption | -0.10 world trade volume, 3 turns *(starting point)* | Stylized; sweep with section 5 |
 | Shock: currency swing | +0.08 import prices for affected country, 2 turns *(starting point)* | External shock only, not an action (Mechanics 5.11) |
 | Shock: demand slump | -0.05 world demand index, 3 turns *(starting point)* | Stylized; sweep with section 5 |
-| History window for observations | 3 to 6 turns | |
+| History window for observations | Up to 20 own/employer action-log entries (observation `history` cap in `multi_country.build_observation`) | Earlier 3-to-6-turn design target superseded by the shipped cap of 20 (round 3 KNOWN-12 fix) |
 | Country variables per actor | About 10 to 12 | Groups defined in `docs/components/game_mechanics.md` (World model); units/scaling tracked in `docs/questions.md` |
 
 ## 2. Learning parameters *(starting points; tune empirically)*

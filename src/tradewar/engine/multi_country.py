@@ -63,6 +63,21 @@ def load_config(path=None):
 
 
 def validate_config(cfg):
+    def _number(value, label, lo=None, hi=None, lo_exclusive=False):
+        # Round 3 (KNOWN-8 removal): semantic ranges are load-time
+        # contract. Bool/str numerics are rejected, not coerced, so a
+        # typo'd override fails loudly instead of silently doing nothing.
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"{label} must be a number")
+        amount = float(value)
+        if amount != amount or amount in (float("inf"), float("-inf")):
+            raise ValueError(f"{label} must be finite")
+        if lo is not None and (amount <= lo if lo_exclusive else amount < lo):
+            raise ValueError(f"{label} out of range: {amount}")
+        if hi is not None and amount > hi:
+            raise ValueError(f"{label} out of range: {amount}")
+        return amount
+
     ids = [c["id"] for c in cfg["countries"]]
     if len(ids) != len(set(ids)) or not ids:
         raise ValueError("country ids must be unique and non-empty")
@@ -75,6 +90,18 @@ def validate_config(cfg):
             for sector in sectors:
                 if sector not in values:
                     raise ValueError(f"{country['id']} missing {field}[{sector}]")
+        # Semantic ranges (KNOWN-8): signs and share entries. Openness
+        # has no upper bound (gross trade/GDP can exceed 1), but GDP must
+        # be positive and every share/lobbying entry non-negative.
+        _number(country.get("gdp"), f"{country['id']} gdp", lo=0.0, lo_exclusive=True)
+        _number(country.get("openness"), f"{country['id']} openness", lo=0.0)
+        for field in ("output_share", "export_mix", "lobbying", "import_shares"):
+            for key, value in country[field].items():
+                _number(value, f"{country['id']} {field}[{key}]", lo=0.0)
+        if sum(float(v) for v in country["lobbying"].values()) <= 0:
+            raise ValueError(f"{country['id']} lobbying weights must be positive on average")
+        if country["id"] in country["import_shares"]:
+            raise ValueError(f"{country['id']} import_shares must not name itself")
         if abs(sum(country["output_share"].values()) - 1.0) > 1e-6:
             raise ValueError(f"{country['id']} output_share must sum to 1")
         if abs(sum(country["export_mix"].values()) - 1.0) > 1e-6:
@@ -85,8 +112,83 @@ def validate_config(cfg):
         for exporter in country["import_shares"]:
             if exporter != ROW_ID and exporter not in ids:
                 raise ValueError(f"{country['id']} imports from unknown actor {exporter}")
+    for sector in sectors:
+        if sector not in cfg["row_export_mix"]:
+            raise ValueError(f"row_export_mix missing [{sector}]")
+    for sector, value in cfg["row_export_mix"].items():
+        _number(value, f"row_export_mix[{sector}]", lo=0.0)
     if abs(sum(cfg["row_export_mix"].values()) - 1.0) > 1e-6:
         raise ValueError("row_export_mix must sum to 1")
+    # Global physics and meter ranges (docs/parameters.md section 1).
+    _number(cfg.get("pass_through"), "pass_through", lo=0.0, hi=1.0)
+    _number(cfg.get("trade_elasticity"), "trade_elasticity", lo=0.0, lo_exclusive=True)
+    _number(cfg.get("imported_input_share"), "imported_input_share", lo=0.0, hi=1.0)
+    _number(cfg.get("domestic_diversion_share"), "domestic_diversion_share", lo=0.0, hi=1.0)
+    _number(cfg.get("domestic_output_share_of_gdp"), "domestic_output_share_of_gdp", lo=0.0, hi=1.0)
+    ceiling = _number(cfg.get("tariff_ceiling"), "tariff_ceiling", lo=0.0, lo_exclusive=True)
+    budget = _number(cfg.get("action_budget"), "action_budget", lo=1.0)
+    if budget != int(budget):
+        raise ValueError("action_budget must be a positive integer")
+    tier_steps = cfg.get("tier_steps")
+    if not isinstance(tier_steps, dict):
+        raise ValueError("tier_steps must be a dict low/medium/high")
+    steps = [
+        _number(tier_steps.get(tier), f"tier_steps.{tier}", lo=0.0, lo_exclusive=True)
+        for tier in ("low", "medium", "high")
+    ]
+    if not steps[0] <= steps[1] <= steps[2]:
+        raise ValueError("tier_steps must be non-decreasing (low <= medium <= high)")
+    capital_cfg = cfg.get("political_capital")
+    if not isinstance(capital_cfg, dict):
+        raise ValueError("political_capital must be a dict cap/start/regen_per_turn/costs")
+    cap = _number(capital_cfg.get("cap"), "political_capital.cap", lo=0.0, lo_exclusive=True)
+    _number(capital_cfg.get("start"), "political_capital.start", lo=0.0, hi=cap)
+    _number(capital_cfg.get("regen_per_turn"), "political_capital.regen_per_turn", lo=0.0)
+    capital_costs = capital_cfg.get("costs")
+    if not isinstance(capital_costs, dict):
+        raise ValueError("political_capital.costs must be a dict low/medium/high")
+    for tier in ("low", "medium", "high"):
+        _number(capital_costs.get(tier), f"political_capital.costs.{tier}", lo=0.0)
+    approval_cfg = cfg.get("approval")
+    if not isinstance(approval_cfg, dict):
+        raise ValueError("approval must be a dict start/baseline/weights")
+    for field in ("start", "baseline"):
+        _number(approval_cfg.get(field), f"approval.{field}", lo=0.0, hi=100.0)
+    _number(approval_cfg.get("drift_back"), "approval.drift_back", lo=0.0, hi=1.0)
+    for field in ("price_weight", "employment_weight"):
+        _number(approval_cfg.get(field), f"approval.{field}", lo=0.0)
+    reward_cfg = cfg.get("reward")
+    if not isinstance(reward_cfg, dict):
+        raise ValueError("reward must be a dict collapse_threshold/collapse_penalty")
+    _number(reward_cfg.get("collapse_threshold"), "reward.collapse_threshold", lo=0.0, hi=1.0)
+    _number(reward_cfg.get("collapse_penalty"), "reward.collapse_penalty", lo=0.0)
+    shocks_cfg = cfg.get("shocks")
+    if shocks_cfg is not None:
+        if not isinstance(shocks_cfg, dict):
+            raise ValueError("shocks must be a dict")
+        if "probability_per_turn" in shocks_cfg:
+            _number(shocks_cfg["probability_per_turn"], "shocks.probability_per_turn", lo=0.0, hi=1.0)
+        if "cooldown_turns" in shocks_cfg:
+            cooldown = _number(shocks_cfg["cooldown_turns"], "shocks.cooldown_turns", lo=0.0)
+            if cooldown != int(cooldown):
+                raise ValueError("shocks.cooldown_turns must be a non-negative integer")
+        shock_kinds = shocks_cfg.get("kinds") or {}
+        if not isinstance(shock_kinds, dict):
+            raise ValueError("shocks.kinds must be a dict")
+        known_kinds = {"commodity_price_spike", "supply_chain_disruption",
+                       "currency_swing", "demand_slump"}
+        for kind, spec in shock_kinds.items():
+            if kind not in known_kinds:
+                raise ValueError(f"shocks.kinds unknown kind {kind}")
+            if not isinstance(spec, dict):
+                raise ValueError(f"shocks.kinds[{kind}] must be a dict")
+            if "magnitude" in spec:
+                _number(spec["magnitude"], f"shocks.kinds[{kind}].magnitude", lo=0.0)
+            if "duration_turns" in spec:
+                duration = _number(spec["duration_turns"], f"shocks.kinds[{kind}].duration_turns",
+                                   lo=0.0, lo_exclusive=True)
+                if duration != int(duration):
+                    raise ValueError(f"shocks.kinds[{kind}].duration_turns must be a positive integer")
     flows_bn = cfg.get("baseline_flows_bn")
     if flows_bn is not None:
         if not isinstance(flows_bn, dict):
@@ -140,18 +242,41 @@ def validate_config(cfg):
                     amount = float(value)
                     if amount < 0 or amount != amount or amount in (float("inf"), float("-inf")):
                         raise ValueError(f"{matrix_key}[{importer}][{exporter}][{sector}] must be finite and non-negative")
+    # Tariff-matrix orderings (KNOWN-8): a pref floor above the MFN
+    # ceiling, or an MFN ceiling above the global ceiling, is a config
+    # contradiction resolved silently at clamp time before round 3.
+    mfn = cfg.get("mfn_ceiling") or {}
+    pref = cfg.get("pref_floor") or {}
+    for importer, by_exporter in mfn.items():
+        for exporter, by_sector in by_exporter.items():
+            for sector, value in by_sector.items():
+                if float(value) > ceiling:
+                    raise ValueError(
+                        f"mfn_ceiling[{importer}][{exporter}][{sector}] exceeds tariff_ceiling")
+                pref_value = pref.get(importer, {}).get(exporter, {}).get(sector)
+                if pref_value is not None and float(pref_value) > float(value):
+                    raise ValueError(
+                        f"pref_floor[{importer}][{exporter}][{sector}] exceeds mfn_ceiling")
     sector_params = cfg.get("sector_params") or {}
     if not isinstance(sector_params, dict):
         raise ValueError("sector_params must be a dict sector->param->value")
+    allowed_params = {"pass_through", "trade_elasticity", "imported_input_share",
+                      "domestic_diversion_share"}
     for sector, params in sector_params.items():
         if sector not in sectors:
             raise ValueError(f"sector_params unknown sector {sector}")
         if not isinstance(params, dict):
             raise ValueError(f"sector_params[{sector}] must be a dict")
         for param, value in params.items():
-            amount = float(value)
-            if amount < 0 or amount != amount or amount in (float("inf"), float("-inf")):
-                raise ValueError(f"sector_params[{sector}][{param}] must be finite and non-negative")
+            if param not in allowed_params:
+                raise ValueError(f"sector_params[{sector}] unknown param {param}")
+            label = f"sector_params[{sector}][{param}]"
+            if param == "trade_elasticity":
+                _number(value, label, lo=0.0, lo_exclusive=True)
+            elif param in ("pass_through", "imported_input_share", "domestic_diversion_share"):
+                _number(value, label, lo=0.0, hi=1.0)
+            else:
+                _number(value, label, lo=0.0)
 
 
     # M9 blocs + capacity/transshipment blocks (optional; absent = v2 behaviour).
@@ -162,18 +287,29 @@ def validate_config(cfg):
         if bloc["id"] in seen_bloc_ids:
             raise ValueError(f"duplicate bloc id: {bloc['id']}")
         seen_bloc_ids.add(bloc["id"])
-        for member in bloc.get("eligible") or []:
+        eligible = bloc.get("eligible") or []
+        if len(eligible) != len(set(eligible)):
+            raise ValueError(f"bloc {bloc['id']} has duplicate eligible actors")
+        for member in eligible:
             if member not in ids:
                 raise ValueError(f"bloc {bloc['id']} has unknown eligible actor {member}")
         rate = bloc.get("internal_rate", 0.0)
         if rate != "pref":
-            amount = float(rate)
-            if amount < 0 or amount != amount or amount in (float("inf"), float("-inf")):
-                raise ValueError(f"bloc {bloc['id']} internal_rate must be finite and non-negative")
+            _number(rate, f"bloc {bloc['id']} internal_rate", lo=0.0, hi=1.0)
     for block_key in ("capacity", "transshipment"):
         block = cfg.get(block_key)
         if block is not None and not isinstance(block, dict):
             raise ValueError(f"{block_key} must be a dict")
+    capacity_cfg = cfg.get("capacity")
+    if isinstance(capacity_cfg, dict) and "headroom_fraction" in capacity_cfg:
+        _number(capacity_cfg["headroom_fraction"], "capacity.headroom_fraction", lo=0.0)
+    transshipment_cfg = cfg.get("transshipment")
+    if isinstance(transshipment_cfg, dict):
+        if "premium" in transshipment_cfg:
+            _number(transshipment_cfg["premium"], "transshipment.premium", lo=0.0)
+        if "seizure_fraction" in transshipment_cfg:
+            _number(transshipment_cfg["seizure_fraction"], "transshipment.seizure_fraction",
+                    lo=0.0, hi=1.0)
 
 
 def country_ids(cfg):
@@ -1017,7 +1153,11 @@ def _normalize_state(state, cfg):
     state.setdefault("shock", None)
     state.setdefault("shock_cooldown", 0)
     state.setdefault("collapse_turns", 0)
-    state["reputation_current"] = {}
+    # KNOWN-9 removal (round 3): preserve a persisted reputation_current
+    # so load recomputes the same last-turn reputation reward instead of
+    # zeroing it until the next end_turn.
+    if not isinstance(state.get("reputation_current"), dict):
+        state["reputation_current"] = {}
     if not isinstance(state.get("flow_baseline"), dict) or not state["flow_baseline"]:
         state["flow_baseline"] = baseline_flows(cfg)
     state["outcomes"] = compute_outcomes(_effective_tariffs(state, cfg), cfg, **_outcome_kwargs(state, cfg))

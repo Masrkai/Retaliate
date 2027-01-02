@@ -34,6 +34,7 @@ class TestFullGameAdvisoryFacts(unittest.TestCase):
         composition = build_composition(
             multi_country.country_ids(cls.cfg), load_roster()
         )
+        cls.composition = composition
         result = run_episode(cls.cfg, composition, turns=TURNS, seed=SEED)
         cls.final = result["final_state"]
         cls.trajectory = result["trajectory"]
@@ -60,6 +61,59 @@ class TestFullGameAdvisoryFacts(unittest.TestCase):
                 UserWarning,
                 stacklevel=3,
             )
+
+    def test_advisory_facts_across_seeds_report_engagement(self):
+        # Round 3: one seed cannot distinguish a vacuous fact (engagement
+        # gate never met - baseline seeds 0-5 put USA avg tariff at
+        # 0.026-0.053 against a 0.05 gate) from a violated one. Run
+        # four seeds, assert only structural soundness per seed, and
+        # warn with engaged/violated counts per fact. Still advisory:
+        # direction never fails (docs/training.md section 3.1).
+        facts = {
+            "retaliation_lowers_both": {"engaged": 0, "violated": 0},
+            "larger_hurt_less": {"engaged": 0, "violated": 0},
+            "third_country_diversion": {"engaged": 0, "violated": 0},
+        }
+        for seed in range(4):
+            result = run_episode(self.cfg, self.composition, turns=TURNS, seed=seed)
+            trajectory = result["trajectory"]
+            self.assertEqual(len(trajectory), TURNS)
+            for row in trajectory:
+                self.assertTrue(math.isfinite(row["world_trade_index"]))
+                for welfare in row["welfare_pct_gdp"].values():
+                    self.assertTrue(math.isfinite(welfare))
+                for approval in row["approval"].values():
+                    self.assertGreaterEqual(approval, 0.0)
+                    self.assertLessEqual(approval, 100.0)
+            last = trajectory[-1]
+            engaged_pair = (
+                last["average_tariff"]["USA"] > 0.05
+                and last["average_tariff"]["CHN"] > 0.05)
+            if engaged_pair:
+                facts["retaliation_lowers_both"]["engaged"] += 1
+                if (last["welfare_pct_gdp"]["USA"] > 0.0
+                        or last["welfare_pct_gdp"]["CHN"] > 0.0):
+                    facts["retaliation_lowers_both"]["violated"] += 1
+            if (last["average_tariff"]["USA"] > 0.05
+                    and last["average_tariff"]["BRA"] > 0.05):
+                facts["larger_hurt_less"]["engaged"] += 1
+                if last["welfare_pct_gdp"]["USA"] < last["welfare_pct_gdp"]["BRA"]:
+                    facts["larger_hurt_less"]["violated"] += 1
+            usa_on_chn = result["final_state"]["tariffs"]["USA"]["CHN"]
+            if sum(usa_on_chn.values()) / len(usa_on_chn) > 0.05:
+                facts["third_country_diversion"]["engaged"] += 1
+                gain = result["final_state"]["outcomes"]["countries"]["MEX"][
+                    "diverted_producer_gain"]
+                if gain <= 0.0:
+                    facts["third_country_diversion"]["violated"] += 1
+        for name, counts in facts.items():
+            if counts["violated"]:
+                warnings.warn(
+                    f"ADVISORY stylized fact {name}: engaged in "
+                    f"{counts['engaged']}/4 seeds, violated in "
+                    f"{counts['violated']}. Advisory per docs/training.md "
+                    f"3.1 - not a failure; investigate if it persists.",
+                    UserWarning, stacklevel=2)
 
     def test_advisory_retaliation_lowers_both_sides(self):
         last = self.trajectory[-1]

@@ -1,21 +1,21 @@
-"""HARD + characterization tier (round 2): what validate_config does NOT check.
+"""HARD tier (rounds 2-3): validation boundary and exception types.
 
-test_engine_validation.py pins the rejections validate_config (multi_country
-lines 65-176) actually performs on tariff matrices, sector params, blocs,
-and country shapes. This file pins the other half of the contract, which is
-equally load-bearing for engine status:
+test_engine_validation.py pins the structural rejections validate_config
+performs on tariff matrices, sector params, blocs, and country shapes.
+This file pins the rest of the contract:
 
-- structural rejections not yet covered (duplicate/empty ids, missing
-  lobbying/export_mix sectors, NaN flows, row_export_mix sum);
-- exception TYPES at the boundary (KeyError for missing top-level keys,
-  JSONDecodeError/FileNotFoundError from load_config) - callers catch
-  ValueError for handled errors, so the type is part of the contract;
-- semantic ranges the validator deliberately or accidentally does not
-  check (GDP/openness signs, pass-through > 1, zero elasticity, tier-step
-  shape, shock/capacity numbers, unknown sector_params keys). Each pinned
-  acceptance names the downstream behaviour so tightening validation later
-  is a deliberate, visible change (candidate KNOWN entries in
-  docs/testing.md), never a silent break of shipped configs.
+- structural rejections (duplicate/empty ids, missing sectors, NaN
+  flows, row_export_mix sum and sector coverage);
+- exception TYPES at the boundary (KeyError for missing top-level
+  structural keys, ValueError for malformed semantic values,
+  JSONDecodeError/FileNotFoundError from load_config);
+- semantic ranges (round 3, KNOWN-8 removal): GDP/openness signs,
+  share/lobbying entries, pass-through in [0, 1], positive elasticity,
+  tier-step shape, capital/approval/reward ranges, shock/capacity/
+  transshipment numbers, bloc eligible duplicates and rate range,
+  tariff-matrix orderings, self import shares, unknown sector_params
+  keys, and bool/string numerics. Round 2 pinned these as acceptances;
+  round 3 flips them to rejections after dry-running shipped configs.
 """
 import copy
 import json
@@ -87,13 +87,13 @@ class TestRemainingRejections(unittest.TestCase):
             del cfg[key]
             with self.subTest(key=key), self.assertRaises(KeyError):
                 multi_country.validate_config(cfg)
-        # tariff_ceiling is the exception: the validator never reads it,
-        # so its absence passes load and fails later at first clamp.
+        # tariff_ceiling (round 3, KNOWN-8): now a required global -
+        # its absence is a ValueError at load, not a deferred KeyError
+        # at first clamp.
         cfg = copy.deepcopy(BASE)
         del cfg["tariff_ceiling"]
-        multi_country.validate_config(cfg)
-        with self.assertRaises(KeyError):
-            multi_country._clamp_level(0.1, cfg)
+        with self.assertRaises(ValueError):
+            multi_country.validate_config(cfg)
 
     def test_load_config_io_errors_keep_their_types(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -105,58 +105,69 @@ class TestRemainingRejections(unittest.TestCase):
                 multi_country.load_config(Path(tmp) / "missing.json")
 
 
-class TestUnvalidatedSemanticsPinned(unittest.TestCase):
+class TestSemanticRangesEnforced(unittest.TestCase):
+    # Round 3 (KNOWN-8 removal): the acceptances pinned here in round 2
+    # are now rejections at load. Each flip is deliberate and the shipped
+    # configs were dry-run against every range before landing.
+    def assertRejected(self, cfg, label):
+        with self.subTest(label=label):
+            with self.assertRaises(ValueError):
+                multi_country.validate_config(cfg)
+
     def assertAccepted(self, cfg, label):
         with self.subTest(label=label):
             multi_country.validate_config(cfg)  # must not raise
 
-    def test_country_numeric_ranges_unchecked(self):
-        # Why: validator checks share sums and ids only; GDP/openness signs
-        # and negative share entries summing to 1 pass load and distort
-        # outcomes downstream. Pinned so adding range checks is deliberate.
+    def test_country_numeric_ranges_enforced(self):
+        # GDP must be positive, openness non-negative, share entries
+        # non-negative even when they sum to 1.
         cfg = copy.deepcopy(BASE)
         cfg["countries"][0]["gdp"] = -5.0
-        self.assertAccepted(cfg, "negative gdp")
+        self.assertRejected(cfg, "negative gdp")
         cfg = copy.deepcopy(BASE)
-        cfg["countries"][0]["openness"] = 5.0
-        self.assertAccepted(cfg, "openness > 1")
+        cfg["countries"][0]["openness"] = -0.1
+        self.assertRejected(cfg, "negative openness")
         cfg = copy.deepcopy(BASE)
         sector = next(iter(cfg["countries"][0]["output_share"]))
         other = [s for s in cfg["countries"][0]["output_share"] if s != sector][0]
         cfg["countries"][0]["output_share"][sector] += 0.1
         cfg["countries"][0]["output_share"][other] -= 0.1  # negative entry, sum still 1
         self.assertLess(cfg["countries"][0]["output_share"][other], 0.0)
-        self.assertAccepted(cfg, "negative output_share entry")
+        self.assertRejected(cfg, "negative output_share entry")
+        # Gross openness above 1 stays legal: openness is trade/GDP, not
+        # a share, so no upper bound is imposed.
+        cfg = copy.deepcopy(BASE)
+        cfg["countries"][0]["openness"] = 5.0
+        self.assertAccepted(cfg, "openness > 1 (gross, unbounded)")
 
-    def test_global_physics_ranges_unchecked(self):
-        # Why: pass-through above 1 (exporter amplifies instead of
-        # absorbing), zero/negative-free elasticity, and malformed tier
-        # steps all pass validation; KNOWN-1 already documents the
-        # pass-through >= 0.9 Nash break at the benchmark layer. The
-        # engine itself imposes no range - pinned as status, not endorsed.
-        self.assertAccepted(mutated(pass_through=5.0), "pass_through > 1")
-        self.assertAccepted(mutated(trade_elasticity=0.0), "zero elasticity")
+    def test_global_physics_ranges_enforced(self):
+        # Pass-through is a fraction in [0, 1]; elasticity must be
+        # positive (the >= 0.9 Nash break is KNOWN-1 at the benchmark
+        # layer, unaffected: 0.9 and 1.0 remain valid engine values).
+        self.assertRejected(mutated(pass_through=5.0), "pass_through > 1")
+        self.assertRejected(mutated(trade_elasticity=0.0), "zero elasticity")
         cfg = copy.deepcopy(BASE)
         del cfg["tier_steps"]["high"]
-        self.assertAccepted(cfg, "tier_steps missing high")
+        self.assertRejected(cfg, "tier_steps missing high")
         cfg = copy.deepcopy(BASE)
         cfg["tier_steps"]["low"] = -0.05
-        self.assertAccepted(cfg, "negative tier step")
+        self.assertRejected(cfg, "negative tier step")
         cfg = copy.deepcopy(BASE)
         cfg["political_capital"]["costs"]["low"] = -5.0
-        self.assertAccepted(cfg, "negative capital cost")
+        self.assertRejected(cfg, "negative capital cost")
         cfg = copy.deepcopy(BASE)
         cfg["approval"]["price_weight"] = -1.0
-        self.assertAccepted(cfg, "negative approval weight")
+        self.assertRejected(cfg, "negative approval weight")
         cfg = copy.deepcopy(BASE)
         cfg["reward"]["collapse_threshold"] = 99.0
-        self.assertAccepted(cfg, "collapse threshold >> 1")
+        self.assertRejected(cfg, "collapse threshold >> 1")
 
     def test_zero_elasticity_means_tariffs_do_not_move_quantities(self):
-        # Why: the downstream meaning of the unvalidated zero above -
-        # multiplier price^0 == 1, so a tariff changes only prices/revenue
-        # terms, never volumes. If a future validator rejects 0, this
-        # outcome pin becomes unreachable and should be deleted with it.
+        # Why: multiplier price^0 == 1, so a tariff changes only
+        # prices/revenue terms, never volumes. Round 3: validate_config
+        # rejects zero elasticity at load; compute_outcomes stays a pure
+        # function, so the formula pin remains reachable by direct calls
+        # with an unvalidated cfg and documents why the load gate matters.
         cfg = mutated(trade_elasticity=0.0)
         tariffs = multi_country.initial_tariffs(cfg)
         tariffs["USA"]["CHN"]["electronics"] = 0.5
@@ -166,97 +177,76 @@ class TestUnvalidatedSemanticsPinned(unittest.TestCase):
             out["trade_flows"]["USA"]["CHN"]["electronics"],
             flows["USA"]["CHN"]["electronics"], places=9)
 
-    def test_mechanism_block_numbers_unchecked(self):
-        # Why: shocks/deal/subsidy/dispute/bloc/capacity numeric blocks are
-        # read through _mech_cfg/_capacity_cfg with float() casts and no
-        # range validation; only dict shape is checked for capacity.
+    def test_mechanism_block_numbers_enforced(self):
+        # Capacity/transshipment/shock/bloc numbers are range-checked at
+        # load when the optional blocks are present (absent stays valid).
         cfg = copy.deepcopy(BASE)
         cfg["capacity"] = {"headroom_fraction": -1.0}
-        self.assertAccepted(cfg, "negative headroom")
+        self.assertRejected(cfg, "negative headroom")
         cfg = copy.deepcopy(BASE)
         cfg["transshipment"] = {"enabled": True, "premium": -0.5, "seizure_fraction": 2.0}
-        self.assertAccepted(cfg, "negative premium, seizure > 1")
+        self.assertRejected(cfg, "negative premium, seizure > 1")
         cfg = copy.deepcopy(BASE)
         cfg["shocks"] = {"enabled": True, "probability_per_turn": 7.0,
                          "kinds": {"mystery": {"magnitude": -3.0, "duration_turns": -1}}}
-        self.assertAccepted(cfg, "absurd shock spec")
+        self.assertRejected(cfg, "absurd shock spec")
         cfg = copy.deepcopy(BASE)
         cfg["blocs"] = [{"id": "b1", "eligible": ["USA", "USA"], "internal_rate": 5.0}]
-        self.assertAccepted(cfg, "duplicate eligible member, internal_rate > ceiling")
+        self.assertRejected(cfg, "duplicate eligible member, internal_rate > ceiling")
 
-    def test_tariff_matrix_orderings_unchecked(self):
-        # Why: pref_floor above mfn_ceiling, and mfn above the global
-        # ceiling, pass validation; _cell_ceiling/_cell_floor resolve the
-        # conflict at clamp time (floor wins - pinned in mechanics edges).
+    def test_tariff_matrix_orderings_enforced(self):
+        # pref_floor above mfn_ceiling, and mfn above the global ceiling,
+        # are config contradictions now rejected at load (round 3)
+        # instead of resolved silently at clamp time.
         cfg = copy.deepcopy(BASE)
         cfg["pref_floor"] = {"USA": {"CAN": {"energy": 0.4}}}
         cfg["mfn_ceiling"] = {"USA": {"CAN": {"energy": 0.1}}}
-        self.assertAccepted(cfg, "pref_floor > mfn_ceiling")
+        self.assertRejected(cfg, "pref_floor > mfn_ceiling")
         cfg = copy.deepcopy(BASE)
         cfg["mfn_ceiling"] = {"USA": {"CAN": {"energy": 3.0}}}
-        self.assertAccepted(cfg, "mfn_ceiling > global ceiling")
+        self.assertRejected(cfg, "mfn_ceiling > global ceiling")
 
-    def test_self_import_share_accepted_by_validator(self):
-        # Why: import_shares may name the importer itself (only unknown
-        # exporters are rejected); baseline_flows then carries a self
-        # flow. Shipped configs have none - pinning the acceptance keeps
-        # a future self-share ban deliberate.
+    def test_self_import_share_rejected_by_validator(self):
+        # Why: import_shares naming the importer itself carries a bogus
+        # self flow in baseline_flows; shipped configs have none.
         cfg = copy.deepcopy(BASE)
         country = cfg["countries"][0]
         me = country["id"]
         row = country["import_shares"]["ROW"]
         country["import_shares"][me] = row
         country["import_shares"]["ROW"] = 0.0
-        self.assertAccepted(cfg, "self import share")
+        self.assertRejected(cfg, "self import share")
 
-    def test_sector_params_unknown_keys_and_coercions_accepted(self):
-        # Why: sector_params validation checks values are finite and
-        # non-negative after float(); unknown param names are stored but
-        # ignored by _sector_param, and bool/string numerics coerce.
-        # A typo'd override therefore silently does nothing - pinned here
-        # and in the outcome check below.
+    def test_sector_params_unknown_keys_and_coercions_rejected(self):
+        # Why: unknown param names were stored but ignored by
+        # _sector_param, and bool/string numerics coerced via float() -
+        # a typo'd override silently did nothing. All three are now
+        # load-time ValueErrors.
         cfg = copy.deepcopy(BASE)
         cfg["sector_params"] = {"energy": {"elasticity_typo": 9.0}}
-        self.assertAccepted(cfg, "unknown sector_param key")
+        self.assertRejected(cfg, "unknown sector_param key")
         cfg = copy.deepcopy(BASE)
         cfg["sector_params"] = {"energy": {"trade_elasticity": True}}
-        self.assertAccepted(cfg, "bool elasticity coerces to 1.0")
+        self.assertRejected(cfg, "bool elasticity no longer coerces")
         cfg = copy.deepcopy(BASE)
         cfg["sector_params"] = {"energy": {"trade_elasticity": "4.5"}}
-        self.assertAccepted(cfg, "string elasticity coerces")
+        self.assertRejected(cfg, "string elasticity no longer coerces")
 
-    def test_unknown_sector_param_key_has_no_outcome_effect(self):
-        cfg = copy.deepcopy(BASE)
-        cfg["sector_params"] = {"energy": {"elasticity_typo": 9.0}}
-        tariffs = multi_country.initial_tariffs(cfg)
-        tariffs["USA"]["CHN"]["energy"] = 0.5
-        with_typo = multi_country.compute_outcomes(tariffs, cfg)
-        without = multi_country.compute_outcomes(tariffs, BASE)
-        self.assertAlmostEqual(
-            with_typo["world_trade_index"], without["world_trade_index"], places=12)
-
-    def test_sparse_row_export_mix_passes_validation_fails_at_flows(self):
-        # Why: row_export_mix is sum-checked only; a mix missing a sector
-        # passes load but baseline_flows KeyErrors on the missing sector
-        # when the first outcome is computed. Pin both halves: the failure
-        # is deferred from load to first use.
+    def test_sparse_row_export_mix_rejected_at_load(self):
+        # Why: a mix missing a sector used to pass load and KeyError in
+        # baseline_flows at first use; the failure now surfaces at load.
         cfg = copy.deepcopy(BASE)
         cfg["row_export_mix"] = {next(iter(cfg["row_export_mix"])): 1.0}
-        self.assertAccepted(cfg, "sparse row_export_mix")
-        with self.assertRaises(KeyError):
-            multi_country.baseline_flows(cfg)
+        self.assertRejected(cfg, "sparse row_export_mix")
 
-    def test_zero_lobbying_passes_validation_fails_at_weights(self):
-        # Why: lobbying presence is checked, positivity is not; the
-        # mean-normalization in lobbying_weights raises ValueError for an
-        # all-zero vector at first use. Same deferred-failure pattern as
-        # the sparse row mix above.
+    def test_zero_lobbying_rejected_at_load(self):
+        # Why: an all-zero lobbying vector used to pass load and fail in
+        # lobbying_weights at first use; now rejected at load.
         cfg = copy.deepcopy(BASE)
         for sector in cfg["countries"][0]["lobbying"]:
             cfg["countries"][0]["lobbying"][sector] = 0.0
-        self.assertAccepted(cfg, "all-zero lobbying")
-        with self.assertRaises(ValueError):
-            multi_country.lobbying_weights(cfg, cfg["countries"][0]["id"])
+        self.assertRejected(cfg, "all-zero lobbying")
+
 
 if __name__ == "__main__":
     unittest.main()
