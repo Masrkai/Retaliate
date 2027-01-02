@@ -830,6 +830,12 @@ func _build_ui(layer: CanvasLayer) -> void:
 		if _settings_panel != null:
 			_settings_panel.visible = not _settings_panel.visible)
 	top_hbox.add_child(settings_btn)
+	var exit_btn := Button.new()
+	_themed(exit_btn)
+	exit_btn.text = "Exit"
+	exit_btn.tooltip_text = "Exit the game"
+	exit_btn.pressed.connect(func() -> void: get_tree().quit())
+	top_hbox.add_child(exit_btn)
 
 	var panel_data := _margin_panel(layer, 230)
 	var panel := panel_data[0] as PanelContainer
