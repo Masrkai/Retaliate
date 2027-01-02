@@ -1,0 +1,466 @@
+{
+  "comment": "C3/C6 Currency War 8-actor world config calibrated with 2024 World Bank / IMF / Eurostat data (GDP, imports/GDP openness, FX reserves where reported). Behavioral parameters (fx_pass_through, trade_elasticity, inflation_feed, debt_cost_scale) and EU/MEX/CAN reserves + per-country FX debt shares remain calibrated approximations per docs/setting2.md section 1.",
+  "schema_version": 2,
+  "setting": "currency_war",
+  "seed": 42,
+  "fx_pass_through": 0.7,
+  "trade_elasticity": 3.0,
+  "imported_input_share": 0.28,
+  "domestic_diversion_share": 0.4,
+  "domestic_output_share_of_gdp": 0.3,
+  "inflation_feed": 0.35,
+  "inflation_decay": 0.15,
+  "inflation_welfare_weight": 0.35,
+  "debt_cost_scale": 0.25,
+  "fx_min": 0.5,
+  "fx_max": 1.5,
+  "fx_step_tiers": {
+    "low": 0.05,
+    "medium": 0.1,
+    "high": 0.15
+  },
+  "action_budget": 3,
+  "political_capital": {
+    "cap": 100.0,
+    "start": 100.0,
+    "regen_per_turn": 20.0,
+    "costs": {
+      "low": 5.0,
+      "medium": 10.0,
+      "high": 15.0
+    }
+  },
+  "intervention": {
+    "reserve_gdp_fraction": {
+      "low": 0.005,
+      "medium": 0.01,
+      "high": 0.015
+    },
+    "capital_cost": {
+      "low": 5.0,
+      "medium": 8.0,
+      "high": 12.0
+    }
+  },
+  "accord": {
+    "duration_turns": 8,
+    "propose_cost": 10.0,
+    "band_half_width": 0.05,
+    "credibility": {
+      "start": 0.5,
+      "kept": 0.05,
+      "broken": 0.15,
+      "drift": 0.05
+    }
+  },
+  "approval": {
+    "start": 50.0,
+    "baseline": 50.0,
+    "drift_back": 0.1,
+    "price_weight": 0.6,
+    "employment_weight": 0.4
+  },
+  "reward": {
+    "collapse_threshold": 0.5,
+    "collapse_penalty": 1.0,
+    "weights": {
+      "welfare": 1.0,
+      "approval": 1.0,
+      "sector_protection": 0.25,
+      "world_trade_collapse": 1.0,
+      "reputation": 1.0
+    }
+  },
+  "shocks": {
+    "enabled": true,
+    "probability_per_turn": 0.1,
+    "cooldown_turns": 4,
+    "kinds": {
+      "capital_outflow": {
+        "magnitude": 0.08,
+        "duration_turns": 2
+      },
+      "commodity_price_spike": {
+        "magnitude": 0.1,
+        "duration_turns": 2
+      },
+      "global_risk_off": {
+        "magnitude": 0.06,
+        "duration_turns": 3
+      },
+      "demand_slump": {
+        "magnitude": 0.05,
+        "duration_turns": 3
+      }
+    }
+  },
+  "sectors": [
+    {
+      "id": "agri_food",
+      "name": "Agri-food"
+    },
+    {
+      "id": "energy",
+      "name": "Energy"
+    },
+    {
+      "id": "steel_metals",
+      "name": "Steel and metals"
+    },
+    {
+      "id": "electronics",
+      "name": "Electronics"
+    },
+    {
+      "id": "services",
+      "name": "Services"
+    }
+  ],
+  "row_export_mix": {
+    "agri_food": 0.1,
+    "energy": 0.15,
+    "steel_metals": 0.1,
+    "electronics": 0.2,
+    "services": 0.45
+  },
+  "countries": [
+    {
+      "id": "USA",
+      "name": "United States",
+      "gdp": 29381.0,
+      "openness": 0.14,
+      "fx_reserves_start": 1385.4,
+      "foreign_debt_share": 0.02,
+      "output_share": {
+        "agri_food": 0.02,
+        "energy": 0.07,
+        "steel_metals": 0.04,
+        "electronics": 0.12,
+        "services": 0.75
+      },
+      "export_mix": {
+        "agri_food": 0.05,
+        "energy": 0.12,
+        "steel_metals": 0.05,
+        "electronics": 0.28,
+        "services": 0.5
+      },
+      "lobbying": {
+        "agri_food": 0.8,
+        "energy": 1.0,
+        "steel_metals": 1.2,
+        "electronics": 1.4,
+        "services": 0.6
+      },
+      "import_shares": {
+        "CHN": 0.28,
+        "EU": 0.18,
+        "MEX": 0.13,
+        "CAN": 0.07,
+        "JPN": 0.06,
+        "IND": 0.05,
+        "BRA": 0.03,
+        "ROW": 0.2
+      }
+    },
+    {
+      "id": "CHN",
+      "name": "China",
+      "gdp": 18929.0,
+      "openness": 0.17,
+      "fx_reserves_start": 3280.0,
+      "foreign_debt_share": 0.06,
+      "output_share": {
+        "agri_food": 0.07,
+        "energy": 0.08,
+        "steel_metals": 0.12,
+        "electronics": 0.28,
+        "services": 0.45
+      },
+      "export_mix": {
+        "agri_food": 0.03,
+        "energy": 0.05,
+        "steel_metals": 0.15,
+        "electronics": 0.42,
+        "services": 0.35
+      },
+      "lobbying": {
+        "agri_food": 0.7,
+        "energy": 0.9,
+        "steel_metals": 1.2,
+        "electronics": 1.5,
+        "services": 0.7
+      },
+      "import_shares": {
+        "USA": 0.18,
+        "EU": 0.14,
+        "JPN": 0.1,
+        "IND": 0.04,
+        "MEX": 0.02,
+        "CAN": 0.02,
+        "BRA": 0.04,
+        "ROW": 0.46
+      }
+    },
+    {
+      "id": "EU",
+      "name": "European Union",
+      "gdp": 19619.0,
+      "openness": 0.214,
+      "fx_reserves_start": 950.0,
+      "foreign_debt_share": 0.05,
+      "output_share": {
+        "agri_food": 0.02,
+        "energy": 0.06,
+        "steel_metals": 0.08,
+        "electronics": 0.14,
+        "services": 0.7
+      },
+      "export_mix": {
+        "agri_food": 0.06,
+        "energy": 0.08,
+        "steel_metals": 0.12,
+        "electronics": 0.24,
+        "services": 0.5
+      },
+      "lobbying": {
+        "agri_food": 1.3,
+        "energy": 0.9,
+        "steel_metals": 1.1,
+        "electronics": 1.0,
+        "services": 0.7
+      },
+      "import_shares": {
+        "CHN": 0.2,
+        "USA": 0.15,
+        "JPN": 0.05,
+        "IND": 0.04,
+        "MEX": 0.03,
+        "CAN": 0.02,
+        "BRA": 0.02,
+        "ROW": 0.49
+      }
+    },
+    {
+      "id": "JPN",
+      "name": "Japan",
+      "gdp": 4207.6,
+      "openness": 0.226,
+      "fx_reserves_start": 1286.0,
+      "foreign_debt_share": 0.04,
+      "output_share": {
+        "agri_food": 0.02,
+        "energy": 0.06,
+        "steel_metals": 0.1,
+        "electronics": 0.27,
+        "services": 0.55
+      },
+      "export_mix": {
+        "agri_food": 0.02,
+        "energy": 0.05,
+        "steel_metals": 0.1,
+        "electronics": 0.38,
+        "services": 0.45
+      },
+      "lobbying": {
+        "agri_food": 0.9,
+        "energy": 0.8,
+        "steel_metals": 1.1,
+        "electronics": 1.5,
+        "services": 0.7
+      },
+      "import_shares": {
+        "CHN": 0.24,
+        "USA": 0.14,
+        "EU": 0.12,
+        "IND": 0.05,
+        "MEX": 0.03,
+        "CAN": 0.03,
+        "BRA": 0.02,
+        "ROW": 0.37
+      }
+    },
+    {
+      "id": "IND",
+      "name": "India",
+      "gdp": 3759.8,
+      "openness": 0.244,
+      "fx_reserves_start": 654.0,
+      "foreign_debt_share": 0.14,
+      "output_share": {
+        "agri_food": 0.15,
+        "energy": 0.07,
+        "steel_metals": 0.08,
+        "electronics": 0.1,
+        "services": 0.6
+      },
+      "export_mix": {
+        "agri_food": 0.1,
+        "energy": 0.1,
+        "steel_metals": 0.08,
+        "electronics": 0.22,
+        "services": 0.5
+      },
+      "lobbying": {
+        "agri_food": 1.5,
+        "energy": 1.0,
+        "steel_metals": 0.9,
+        "electronics": 0.9,
+        "services": 0.7
+      },
+      "import_shares": {
+        "CHN": 0.18,
+        "EU": 0.16,
+        "USA": 0.1,
+        "JPN": 0.06,
+        "MEX": 0.02,
+        "CAN": 0.01,
+        "BRA": 0.02,
+        "ROW": 0.45
+      }
+    },
+    {
+      "id": "MEX",
+      "name": "Mexico",
+      "gdp": 1834.6,
+      "openness": 0.383,
+      "fx_reserves_start": 210.0,
+      "foreign_debt_share": 0.18,
+      "output_share": {
+        "agri_food": 0.04,
+        "energy": 0.09,
+        "steel_metals": 0.12,
+        "electronics": 0.25,
+        "services": 0.5
+      },
+      "export_mix": {
+        "agri_food": 0.05,
+        "energy": 0.12,
+        "steel_metals": 0.15,
+        "electronics": 0.38,
+        "services": 0.3
+      },
+      "lobbying": {
+        "agri_food": 0.9,
+        "energy": 1.0,
+        "steel_metals": 1.1,
+        "electronics": 1.3,
+        "services": 0.7
+      },
+      "import_shares": {
+        "USA": 0.48,
+        "CHN": 0.12,
+        "EU": 0.08,
+        "CAN": 0.05,
+        "JPN": 0.04,
+        "IND": 0.02,
+        "BRA": 0.01,
+        "ROW": 0.2
+      }
+    },
+    {
+      "id": "CAN",
+      "name": "Canada",
+      "gdp": 2270.1,
+      "openness": 0.323,
+      "fx_reserves_start": 110.0,
+      "foreign_debt_share": 0.1,
+      "output_share": {
+        "agri_food": 0.03,
+        "energy": 0.14,
+        "steel_metals": 0.1,
+        "electronics": 0.13,
+        "services": 0.6
+      },
+      "export_mix": {
+        "agri_food": 0.07,
+        "energy": 0.25,
+        "steel_metals": 0.12,
+        "electronics": 0.16,
+        "services": 0.4
+      },
+      "lobbying": {
+        "agri_food": 1.0,
+        "energy": 1.5,
+        "steel_metals": 1.0,
+        "electronics": 0.8,
+        "services": 0.7
+      },
+      "import_shares": {
+        "USA": 0.52,
+        "CHN": 0.1,
+        "EU": 0.08,
+        "MEX": 0.06,
+        "JPN": 0.04,
+        "IND": 0.02,
+        "BRA": 0.01,
+        "ROW": 0.17
+      }
+    },
+    {
+      "id": "BRA",
+      "name": "Brazil",
+      "gdp": 2185.8,
+      "openness": 0.176,
+      "fx_reserves_start": 330.0,
+      "foreign_debt_share": 0.2,
+      "output_share": {
+        "agri_food": 0.08,
+        "energy": 0.12,
+        "steel_metals": 0.07,
+        "electronics": 0.08,
+        "services": 0.65
+      },
+      "export_mix": {
+        "agri_food": 0.2,
+        "energy": 0.25,
+        "steel_metals": 0.08,
+        "electronics": 0.07,
+        "services": 0.4
+      },
+      "lobbying": {
+        "agri_food": 1.6,
+        "energy": 1.3,
+        "steel_metals": 0.9,
+        "electronics": 0.6,
+        "services": 0.6
+      },
+      "import_shares": {
+        "CHN": 0.28,
+        "EU": 0.2,
+        "USA": 0.18,
+        "JPN": 0.04,
+        "IND": 0.03,
+        "MEX": 0.03,
+        "CAN": 0.02,
+        "ROW": 0.22
+      }
+    }
+  ],
+  "data_provenance": {
+    "baseline_year": 2024,
+    "gdp_source": "World Bank nominal GDP 2024 (current USD, bn); EU from World Bank/Macrotrends 2024",
+    "openness_source": "World Bank 2024 imports of goods & services / GDP (EU uses extra-EU goods+services estimate per docs/selected.md)",
+    "reserves_source": "IMF/central bank end-2024 FX reserves for CHN/JPN/IND/BRA; World Bank 2025 total reserves incl. gold for USA; EU/MEX/CAN remain calibrated proxies",
+    "foreign_debt_share_source": "Calibrated relative exposures informed by OECD 2025 Global Debt Report (6% OECD average FX-denominated sovereign debt in 2024)"
+  },
+  "reserve_trade_balance_pass_through": 0.05,
+  "policy_rate": {
+    "start": 0.04,
+    "min": 0.0,
+    "max": 0.15,
+    "step": {
+      "low": 0.005,
+      "medium": 0.01,
+      "high": 0.02
+    },
+    "fx_sensitivity": 2.5,
+    "inflation_cooling": 0.6,
+    "output_drag": 0.4,
+    "capital_cost": {
+      "low": 5.0,
+      "medium": 8.0,
+      "high": 12.0
+    }
+  }
+}

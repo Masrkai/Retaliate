@@ -1,0 +1,27 @@
+{
+  "comment": "C5 scenario preset: competitive devaluation already under way between USA and CHN.",
+  "id": "competitive_devaluation",
+  "setting": "currency_war",
+  "name": "Competitive devaluation spiral",
+  "description": "CHN has already weakened its currency by 10% and EU is drifting lower. Stabilize inflation, protect FX reserves, and negotiate an accord before approval collapses.",
+  "human_actor": "USA",
+  "turns": 20,
+  "difficulty": "normal",
+  "initial_fx": {
+    "CHN": 0.90,
+    "EU": 0.95
+  },
+  "initial_inflation": {
+    "CHN": 0.03,
+    "USA": 0.01
+  },
+  "win": [
+    {"metric": "turn", "op": ">=", "threshold": 20},
+    {"metric": "inflation", "actor": "USA", "op": "<=", "threshold": 0.12},
+    {"metric": "world_trade_index", "op": ">=", "threshold": 85}
+  ],
+  "lose": [
+    {"metric": "approval", "actor": "USA", "op": "<=", "threshold": 20},
+    {"metric": "inflation", "actor": "USA", "op": ">=", "threshold": 0.25}
+  ]
+}

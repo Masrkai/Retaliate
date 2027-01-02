@@ -1,0 +1,30 @@
+{
+  "comment": "C5 scenario preset: reserve-defense stress test with low FX reserves and elevated starting inflation.",
+  "id": "reserve_defense",
+  "setting": "currency_war",
+  "name": "Reserve defense crisis",
+  "description": "BRA starts with a weakened currency, high inflation, and tight FX reserves. Survive 20 turns without exhausting reserves or letting approval collapse.",
+  "human_actor": "BRA",
+  "turns": 20,
+  "difficulty": "hard",
+  "initial_fx": {
+    "BRA": 0.80,
+    "MEX": 0.90
+  },
+  "initial_inflation": {
+    "BRA": 0.08,
+    "MEX": 0.03
+  },
+  "initial_fx_reserves": {
+    "BRA": 90.0
+  },
+  "win": [
+    {"metric": "turn", "op": ">=", "threshold": 20},
+    {"metric": "fx_reserves", "actor": "BRA", "op": ">", "threshold": 0.0},
+    {"metric": "inflation", "actor": "BRA", "op": "<=", "threshold": 0.15}
+  ],
+  "lose": [
+    {"metric": "approval", "actor": "BRA", "op": "<=", "threshold": 20},
+    {"metric": "inflation", "actor": "BRA", "op": ">=", "threshold": 0.30}
+  ]
+}

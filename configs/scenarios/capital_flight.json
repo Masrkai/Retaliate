@@ -1,0 +1,32 @@
+{
+  "comment": "C5 scenario preset: sudden capital outflow shock hitting high foreign-debt emerging economies.",
+  "id": "capital_flight",
+  "setting": "currency_war",
+  "name": "Capital flight shock",
+  "description": "BRA, MEX, and IND face simultaneous depreciation pressure and elevated inflation. Use policy rates, reserves, or accords to survive 20 turns.",
+  "human_actor": "MEX",
+  "turns": 20,
+  "difficulty": "hard",
+  "initial_fx": {
+    "MEX": 0.85,
+    "BRA": 0.82,
+    "IND": 0.88
+  },
+  "initial_inflation": {
+    "MEX": 0.05,
+    "BRA": 0.07,
+    "IND": 0.04
+  },
+  "initial_fx_reserves": {
+    "MEX": 120.0
+  },
+  "win": [
+    {"metric": "turn", "op": ">=", "threshold": 20},
+    {"metric": "fx_reserves", "actor": "MEX", "op": ">", "threshold": 0.0},
+    {"metric": "inflation", "actor": "MEX", "op": "<=", "threshold": 0.16}
+  ],
+  "lose": [
+    {"metric": "approval", "actor": "MEX", "op": "<=", "threshold": 20},
+    {"metric": "inflation", "actor": "MEX", "op": ">=", "threshold": 0.30}
+  ]
+}
