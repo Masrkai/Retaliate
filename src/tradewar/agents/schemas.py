@@ -13,6 +13,7 @@ __all__ = [
     "SCHEMA_VERSION",
     "ACTION_TYPES",
     "ACTION_KINDS",
+    "JAX_ACTION_KINDS",
     "TIERS",
     "PERSONALITY_FIELDS",
     "default_personality",
@@ -20,7 +21,9 @@ __all__ = [
     "validate_action",
 ]
 
-# Schema v2 factored vocabulary (order matches the JAX kind codes 1..7).
+# Schema v3 factored vocabulary (order matches the JAX kind codes 1..7
+# for the v2 kinds; v3 kinds append at 8..15 in JAX_ACTION_KINDS, where
+# the Python-side "retaliate" splits into three JAX kinds by mode).
 ACTION_KINDS = (
     "raise_tariff",
     "cut_tariff",
@@ -29,7 +32,23 @@ ACTION_KINDS = (
     "grant_exemption",
     "file_dispute",
     "subsidize",
+    "join_bloc",
+    "leave_bloc",
+    "impose_export_control",
+    "lift_export_control",
+    "retaliate",
+    "apply_remedy",
 )
+# JAX kind names (index = kind code, 0 = do_nothing). Retaliate modes
+# are separate kinds here; the Python dict uses type="retaliate" with
+# sector="mirror"/"broad"/<sector id> for sector_matched.
+JAX_ACTION_KINDS = ACTION_KINDS[:11] + (
+    "retaliate_mirror",
+    "retaliate_sector",
+    "retaliate_broad",
+    "apply_remedy",
+)
+RETALIATE_MODES = ("mirror", "broad")
 ACTION_TYPES = ACTION_KINDS + ("do_nothing",)
 TIERS = ("low", "medium", "high")
 PERSONALITY_FIELDS = (
@@ -57,6 +76,27 @@ def validate_action(action, actor, actors, sectors):
     if kind not in ACTION_TYPES:
         raise ValueError(f"unknown action type: {kind}")
     if kind == "do_nothing":
+        return action
+    if kind == "leave_bloc":
+        return action
+    if kind == "join_bloc":
+        # Partner field carries the bloc id (validated against the
+        # world config by the engine; schemas stay config-agnostic).
+        partner = action.get("partner")
+        if not isinstance(partner, str) or not partner or partner == actor:
+            raise ValueError(f"invalid bloc for {actor}: {partner}")
+        return action
+    if kind == "retaliate":
+        # Sector field carries the mode: "mirror"/"broad" or a sector
+        # id (sector_matched). Partner validation below applies.
+        partner = action.get("partner")
+        if partner == actor or partner not in actors:
+            raise ValueError(f"invalid partner for {actor}: {partner}")
+        mode = action.get("sector")
+        if mode not in sectors and mode not in RETALIATE_MODES:
+            raise ValueError(f"invalid retaliate mode/sector: {mode}")
+        if action.get("tier", "medium") not in TIERS:
+            raise ValueError(f"invalid tier: {action.get('tier')}")
         return action
     partner = action.get("partner")
     sector = action.get("sector")

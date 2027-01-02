@@ -219,7 +219,7 @@ class TestJaxEnv(unittest.TestCase):
                     for k, s in enumerate(self.env.sector_ids)
                 }
         got = np.asarray(self.env.build_mask(jax_state)["mask"])
-        self.assertEqual(got.shape, (8, 7, 8, 5, 3))
+        self.assertEqual(got.shape, (8, self.env.num_kinds, 8, 5, 3))
         for i, actor in enumerate(self.env.actor_ids):
             want = multi_country.build_mask(oracle_state, self.cfg, actor)
             self.assertTrue(want["do_nothing"])

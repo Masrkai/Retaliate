@@ -11,7 +11,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from tradewar.agents.registry import register_core
-from tradewar.agents.schemas import ACTION_KINDS
+from tradewar.agents.schemas import JAX_ACTION_KINDS
 from tradewar.envs.jax_env import SHOCK_KINDS, EnvState, make_env
 from tradewar.training.policy import (
     build_features,
@@ -19,7 +19,7 @@ from tradewar.training.policy import (
     personalities_to_array,
 )
 
-_KIND_NAMES = ("do_nothing",) + tuple(ACTION_KINDS)
+_KIND_NAMES = ("do_nothing",) + tuple(JAX_ACTION_KINDS)
 _TIER_NAMES = ("low", "medium", "high")
 
 _STATE = {"params": None, "env": None}
@@ -37,11 +37,12 @@ def clear_policy():
 
 def _mask_array(ctx, env):
     n, s = env.num_actors, env.num_sectors
-    arr = np.zeros((7, n, s, 3), dtype=bool)
+    arr = np.zeros((env.num_kinds, n, s, 3), dtype=bool)
     actor = ctx["actor"]
-    keys = ("raise", "cut", "propose_deal", "accept_deal", "exemption", "dispute")
-    for kind_idx, key in enumerate(keys):
-        per_partner = ctx["mask"].get(key, {})
+    actor_idx = env.actor_ids.index(actor)
+    mask = ctx["mask"]
+
+    def fill(kind_idx, per_partner):
         for p_idx, partner in enumerate(env.actor_ids):
             if partner == actor:
                 continue
@@ -49,11 +50,41 @@ def _mask_array(ctx, env):
                 tiers = per_partner.get(partner, {}).get(sector, {})
                 for t_idx, tier in enumerate(_TIER_NAMES):
                     arr[kind_idx, p_idx, s_idx, t_idx] = bool(tiers.get(tier, False))
-    actor_idx = env.actor_ids.index(actor)
+
+    # JAX kind order: 1..7 v2 kinds (indices 0..6), then v3 kinds.
+    for kind_idx, key in enumerate(
+        ("raise", "cut", "propose_deal", "accept_deal", "exemption", "dispute")
+    ):
+        fill(kind_idx, mask.get(key, {}))
     for s_idx, sector in enumerate(env.sector_ids):
-        tiers = ctx["mask"].get("subsidize", {}).get(sector, {})
+        tiers = mask.get("subsidize", {}).get(sector, {})
         for t_idx, tier in enumerate(_TIER_NAMES):
             arr[6, actor_idx, s_idx, t_idx] = bool(tiers.get(tier, False))
+    # join_bloc (7): partner axis carries bloc indices.
+    for b_idx, bloc_id in enumerate(getattr(env, "bloc_ids", ())):
+        if mask.get("join_bloc", {}).get(bloc_id):
+            arr[7, b_idx, :, :] = True
+    # leave_bloc (8): self partner convention.
+    if mask.get("leave_bloc"):
+        arr[8, actor_idx, :, :] = True
+    fill(9, mask.get("export_impose", {}))
+    fill(10, mask.get("export_lift", {}))
+    # Retaliate kinds (11=mirror, 12=sector, 13=broad): oracle mask is
+    # per-partner mode flags; expand to the (partner, sector, tier) mask.
+    ret_mask = mask.get("retaliate", {}) or {}
+    for p_idx, partner in enumerate(env.actor_ids):
+        if partner == actor:
+            continue
+        entry = ret_mask.get(partner, {})
+        if entry.get("mirror"):
+            arr[11, p_idx, :, :] = True
+        if entry.get("broad"):
+            arr[13, p_idx, :, :] = True
+        matched = entry.get("sector_matched", {}) or {}
+        for s_idx, sector in enumerate(env.sector_ids):
+            if matched.get(sector):
+                arr[12, p_idx, s_idx, :] = True
+    fill(14, mask.get("remedy", {}))
     return arr
 
 
@@ -100,6 +131,30 @@ def _features_for_ctx(ctx, env):
         k = env.sector_ids.index(sector)
         sub_boost[i, k] = float(entry.get("boost", 0.0))
         sub_remain[i, k] = int(entry.get("remaining", 0))
+    # Schema v3 reconstruction from the dict observation (best effort:
+    # remedies/filings are own-row only, as in the oracle observation).
+    bloc_ids = getattr(env, "bloc_ids", ())
+    membership = obs_ctx.get("membership") or {}
+    bloc_arr = np.array([
+        bloc_ids.index(membership.get(a)) if membership.get(a) in bloc_ids else -1
+        for a in env.actor_ids
+    ], dtype=np.int32)
+    restrict = np.zeros((n, n, s))
+    for exporter, by_imp in (obs_ctx.get("export_restrictions") or {}).items():
+        for importer, by_sec in (by_imp or {}).items():
+            for sector, value in (by_sec or {}).items():
+                restrict[env.actor_ids.index(exporter), env.actor_ids.index(importer),
+                         env.sector_ids.index(sector)] = float(value)
+    remedy_level = np.full((n, n, s), -1.0)
+    remedy_remain = np.zeros((n, n, s), dtype=np.int32)
+    for partner, by_sec in (obs_ctx.get("remedies") or {}).items():
+        for sector, entry in (by_sec or {}).items():
+            remedy_level[i, env.actor_ids.index(partner), env.sector_ids.index(sector)] = float(entry.get("level", -1.0))
+            remedy_remain[i, env.actor_ids.index(partner), env.sector_ids.index(sector)] = int(entry.get("remaining", 0))
+    last_step_arr = np.zeros((n, n, s))
+    for source, by_sec in (obs_ctx.get("incoming_raises_last_turn") or {}).items():
+        for sector, step in (by_sec or {}).items():
+            last_step_arr[env.actor_ids.index(source), i, env.sector_ids.index(sector)] = float(step)
     shock = (obs_ctx.get("global") or {}).get("active_shock") or {}
     shock_kind = SHOCK_KINDS.index(shock["kind"]) + 1 if shock.get("kind") in SHOCK_KINDS else 0
     shock_actor = env.actor_ids.index(shock["actor"]) if shock.get("actor") in env.actor_ids else -1
@@ -125,6 +180,13 @@ def _features_for_ctx(ctx, env):
         shock_cooldown=jnp.asarray(0, dtype=jnp.int32),
         last_dir=jnp.zeros((n, n, s), dtype=jnp.int32),
         last_dir_turn=jnp.full((n, n, s), -100, dtype=jnp.int32),
+        bloc_id=jnp.asarray(bloc_arr),
+        bloc_cooldown_until=jnp.zeros((n,), dtype=jnp.int32),
+        export_restrict=jnp.asarray(restrict),
+        remedy_level=jnp.asarray(remedy_level),
+        remedy_remaining=jnp.asarray(remedy_remain),
+        dispute_filed_turn=jnp.full((n, n, s), -100, dtype=jnp.int32),
+        last_step=jnp.asarray(last_step_arr),
     )
     obs = env.observation(state)
     pers = personalities_to_array(env, {actor: ctx["personality"]})
@@ -158,12 +220,42 @@ def learned(contexts, rngs=None):
             kind, partner, sector, tier = (int(v) for v in acts[idx, slot])
             if kind == 0:
                 continue
+            kind_name = _KIND_NAMES[kind]
+            if kind_name == "join_bloc":
+                actions.append({
+                    "type": "join_bloc",
+                    "partner": env.bloc_ids[partner],
+                    "sector": env.sector_ids[sector],
+                    "tier": _TIER_NAMES[tier],
+                })
+                continue
+            if kind_name == "leave_bloc":
+                actions.append({"type": "leave_bloc", "sector": env.sector_ids[sector]})
+                continue
+            if kind_name == "retaliate_mirror":
+                actions.append({
+                    "type": "retaliate", "partner": env.actor_ids[partner],
+                    "sector": "mirror", "tier": _TIER_NAMES[tier],
+                })
+                continue
+            if kind_name == "retaliate_broad":
+                actions.append({
+                    "type": "retaliate", "partner": env.actor_ids[partner],
+                    "sector": "broad", "tier": _TIER_NAMES[tier],
+                })
+                continue
+            if kind_name == "retaliate_sector":
+                actions.append({
+                    "type": "retaliate", "partner": env.actor_ids[partner],
+                    "sector": env.sector_ids[sector], "tier": _TIER_NAMES[tier],
+                })
+                continue
             action = {
-                "type": _KIND_NAMES[kind],
+                "type": kind_name,
                 "sector": env.sector_ids[sector],
                 "tier": _TIER_NAMES[tier],
             }
-            if _KIND_NAMES[kind] != "subsidize":
+            if kind_name != "subsidize":
                 action["partner"] = env.actor_ids[partner]
             actions.append(action)
         out[ctx["actor"]] = actions or [{"type": "do_nothing"}]

@@ -29,7 +29,10 @@ explicitly. Schema v2 adds deals, exemptions, disputes, subsidies
 shocks (5.11, opt-in via cfg["shocks"]["enabled"]), per-sector parameter
 overrides and optional baseline-tariff / MFN / preferential matrices
 (Phase 5), and an opt-in persistent-flows spike (Phase 4, cfg flag
-"persistent_flows"; the JAX env stays static). Blocs remain deferred.
+"persistent_flows"; the JAX env stays static). Schema v3 (M9, Mechanics
+5.12-5.15) adds blocs, export controls, a retaliate bundle with a
+dispute-to-remedy pathway, and capacity-limited diversion with
+transshipment (capacity opt-in via cfg["capacity"]).
 Stdlib-only here; the JAX vectorized engine is M3.
 """
 import copy
@@ -49,7 +52,7 @@ DEFAULT_CONFIG = REPO_ROOT / "configs" / "world" / "stylized_world.json"
 DEFAULT_ROSTER = REPO_ROOT / "configs" / "agents" / "classical_roster.json"
 ENGINE_ID = "multi_country_stylized"
 ROW_ID = "ROW"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def load_config(path=None):
@@ -151,6 +154,28 @@ def validate_config(cfg):
                 raise ValueError(f"sector_params[{sector}][{param}] must be finite and non-negative")
 
 
+    # M9 blocs + capacity/transshipment blocks (optional; absent = v2 behaviour).
+    seen_bloc_ids = set()
+    for bloc in cfg.get("blocs") or []:
+        if not isinstance(bloc, dict) or not bloc.get("id"):
+            raise ValueError("each bloc needs an id")
+        if bloc["id"] in seen_bloc_ids:
+            raise ValueError(f"duplicate bloc id: {bloc['id']}")
+        seen_bloc_ids.add(bloc["id"])
+        for member in bloc.get("eligible") or []:
+            if member not in ids:
+                raise ValueError(f"bloc {bloc['id']} has unknown eligible actor {member}")
+        rate = bloc.get("internal_rate", 0.0)
+        if rate != "pref":
+            amount = float(rate)
+            if amount < 0 or amount != amount or amount in (float("inf"), float("-inf")):
+                raise ValueError(f"bloc {bloc['id']} internal_rate must be finite and non-negative")
+    for block_key in ("capacity", "transshipment"):
+        block = cfg.get(block_key)
+        if block is not None and not isinstance(block, dict):
+            raise ValueError(f"{block_key} must be a dict")
+
+
 def country_ids(cfg):
     return [c["id"] for c in cfg["countries"]]
 
@@ -233,19 +258,65 @@ def _cell_floor(cfg, importer, exporter, sector):
     return 0.0 if value is None else max(0.0, value)
 
 
-def _cell_ceiling(cfg, importer, exporter, sector):
+def _blocs(cfg):
+    return list(cfg.get("blocs") or [])
+
+
+def _bloc_by_id(cfg, bloc_id):
+    for bloc in _blocs(cfg):
+        if bloc.get("id") == bloc_id:
+            return bloc
+    return None
+
+
+def _bloc_internal_ceiling(cfg, importer, exporter, sector, membership=None):
+    """Effective ceiling for an intra-bloc cell, else None (Mechanics 5.12)."""
+    if not membership:
+        return None
+    bloc_id = membership.get(importer)
+    if not bloc_id or bloc_id != membership.get(exporter):
+        return None
+    bloc = _bloc_by_id(cfg, bloc_id)
+    if bloc is None:
+        return None
+    rate = bloc.get("internal_rate", 0.0)
+    if rate == "pref":
+        pref = _cell_matrix(cfg, "pref_floor", importer, exporter, sector)
+        return 0.0 if pref is None else float(pref)
+    return float(rate)
+
+
+def _cell_ceiling(cfg, importer, exporter, sector, membership=None):
     value = _cell_matrix(cfg, "mfn_ceiling", importer, exporter, sector)
     ceiling = float(cfg["tariff_ceiling"]) if value is None else value
-    return max(_cell_floor(cfg, importer, exporter, sector), min(float(cfg["tariff_ceiling"]), ceiling))
+    ceiling = min(float(cfg["tariff_ceiling"]), ceiling)
+    internal = _bloc_internal_ceiling(cfg, importer, exporter, sector, membership)
+    if internal is not None:
+        ceiling = min(ceiling, internal)
+    return max(_cell_floor(cfg, importer, exporter, sector), ceiling)
 
 
-def _clamp_level(level, cfg, importer=None, exporter=None, sector=None):
+def _clamp_level(level, cfg, importer=None, exporter=None, sector=None, membership=None):
     if importer is None or exporter is None or sector is None:
         return max(0.0, min(float(cfg["tariff_ceiling"]), float(level)))
     return max(
         _cell_floor(cfg, importer, exporter, sector),
-        min(_cell_ceiling(cfg, importer, exporter, sector), float(level)),
+        min(_cell_ceiling(cfg, importer, exporter, sector, membership), float(level)),
     )
+
+
+def _capacity_cfg(cfg):
+    """Capacity/transshipment settings; None capacity = legacy v2 diversion."""
+    cap = cfg.get("capacity")
+    if not isinstance(cap, dict):
+        return None
+    trans = cfg.get("transshipment") or {}
+    return {
+        "headroom": float(cap.get("headroom_fraction", 3.0)),
+        "premium": float(trans.get("premium", 0.10)),
+        "seizure": float(trans.get("seizure_fraction", 0.25)),
+        "enabled": bool(trans.get("enabled", True)),
+    }
 
 
 def _sector_param(cfg, key, sector):
@@ -287,6 +358,18 @@ def _mech_cfg(cfg):
         "dispute_cost": float(dispute.get("cost", 5.0)),
         "dispute_pressure": float(dispute.get("pressure", 1.0)),
         "dispute_decay": float(dispute.get("decay", 0.5)),
+        # M9 schema v3 (Mechanics 5.12-5.15; values mirror parameters.md).
+        "bloc_join_cost": float((cfg.get("bloc") or {}).get("join_cost", 15.0)),
+        "bloc_leave_cost": float((cfg.get("bloc") or {}).get("leave_cost", 15.0)),
+        "bloc_cooldown": int((cfg.get("bloc") or {}).get("rejoin_cooldown_turns", 4)),
+        "export_steps": {
+            t: float(((cfg.get("export_control") or {}).get("steps") or {}).get(t, d))
+            for t, d in (("low", 0.25), ("medium", 0.50), ("high", 1.00))
+        },
+        "remedy_delay": int((cfg.get("remedy") or {}).get("delay_turns", 3)),
+        "remedy_threshold": float((cfg.get("remedy") or {}).get("pressure_threshold", 0.1)),
+        "remedy_duration": int((cfg.get("remedy") or {}).get("duration_turns", 4)),
+        "remedy_cost_factor": float((cfg.get("remedy") or {}).get("cost_factor", 0.5)),
         "shocks_enabled": bool(shocks.get("enabled", False)),
         "shock_probability": float(shocks.get("probability_per_turn", 0.1)),
         "shock_cooldown": int(shocks.get("cooldown_turns", 4)),
@@ -353,7 +436,41 @@ def initial_tariffs(cfg):
     return tariffs
 
 
-def compute_outcomes(tariffs, cfg, shock=None, subsidies=None, reputation=None, flows_override=None):
+def _waterfill(pool, weights, caps):
+    """Proportional allocation with per-recipient caps (Mechanics 5.15).
+
+    Returns (placed dict, remaining). Recipients are processed in
+    weight-proportional shares; capped recipients hand their excess
+    back into the pool for redistribution among the uncapped.
+    """
+    placed = {k: 0.0 for k in weights}
+    remaining = float(pool)
+    active = {k for k in weights if weights[k] > 0 and caps.get(k, 0.0) > 0}
+    cap_rem = {k: float(caps.get(k, 0.0)) for k in active}
+    for _ in range(len(weights) + 1):
+        if remaining <= 1e-12 or not active:
+            break
+        total_w = sum(weights[k] for k in active)
+        if total_w <= 0:
+            break
+        capped = [
+            k for k in active
+            if remaining * weights[k] / total_w > cap_rem[k] + 1e-12
+        ]
+        if not capped:
+            for k in active:
+                placed[k] += remaining * weights[k] / total_w
+            remaining = 0.0
+            break
+        for k in capped:
+            placed[k] += cap_rem[k]
+            remaining -= cap_rem[k]
+            active.discard(k)
+    return placed, max(0.0, remaining)
+
+
+def compute_outcomes(tariffs, cfg, shock=None, subsidies=None, reputation=None, flows_override=None,
+                     export_restrictions=None, membership=None):
     """Static outcomes for an effective tariff tensor (importer->exporter->sector).
 
     Exporters include ROW as a passive supplier (Mechanics 5.4). Diversion:
@@ -371,7 +488,11 @@ def compute_outcomes(tariffs, cfg, shock=None, subsidies=None, reputation=None, 
     seeded shock dict or None; ``subsidies`` maps actor->sector->output
     boost fraction; ``reputation`` maps actor->reward component value
     (default 0); ``flows_override`` replaces the baseline flow matrix
-    (persistent-flows spike, Phase 4). All defaults reproduce v1 exactly.
+    (persistent-flows spike, Phase 4). Schema v3: ``export_restrictions``
+    maps exporter->importer->sector->restricted fraction (Mechanics
+    5.13); ``membership`` maps actor->bloc id for intra-bloc ceilings
+    (5.12). A ``capacity`` block in cfg switches diversion to the
+    capped/transshipment allocation (5.15). All defaults reproduce v2.
     """
     ids = country_ids(cfg)
     sectors = sector_ids(cfg)
@@ -380,7 +501,7 @@ def compute_outcomes(tariffs, cfg, shock=None, subsidies=None, reputation=None, 
     vol_factor = _shock_volume_factor(shock)
 
     def level(i, j, s):
-        return _clamp_level(tariffs.get(i, {}).get(j, {}).get(s, 0.0), cfg, i, j, s)
+        return _clamp_level(tariffs.get(i, {}).get(j, {}).get(s, 0.0), cfg, i, j, s, membership)
 
     components = {
         cid: {
@@ -392,6 +513,10 @@ def compute_outcomes(tariffs, cfg, shock=None, subsidies=None, reputation=None, 
             "tariff_revenue": 0.0,
             "diverted_volume": 0.0,
             "domestic_diverted_volume": 0.0,
+            "export_restricted_volume": 0.0,
+            "unmet_demand": 0.0,
+            "transshipped_volume": 0.0,
+            "seized_volume": 0.0,
             "baseline_imports": 0.0,
             "baseline_exports": 0.0,
         }
@@ -408,6 +533,10 @@ def compute_outcomes(tariffs, cfg, shock=None, subsidies=None, reputation=None, 
                 "tariff_revenue": 0.0,
                 "baseline_imports": 0.0,
                 "baseline_exports": 0.0,
+                "export_restricted_volume": 0.0,
+                "unmet_demand": 0.0,
+                "transshipped_volume": 0.0,
+                "seized_volume": 0.0,
                 "domestic_output": domestic_output(cfg, cid, s),
             }
             for s in sectors
@@ -442,30 +571,50 @@ def compute_outcomes(tariffs, cfg, shock=None, subsidies=None, reputation=None, 
                 quantity = multiplier * flow * vol_factor
                 border_factor = max(0.0, 1.0 - (1.0 - phi) * t)
                 displaced = max(flow - quantity, 0.0)
-                post_flows[i][j][s] = quantity
-                cells.append((j, flow, t, multiplier, displaced))
+                # Export controls (5.13): banned share does not ship.
+                restrict = 0.0
+                if export_restrictions and j in by_id:
+                    restrict = float(
+                        ((export_restrictions.get(j) or {}).get(i) or {}).get(s, 0.0) or 0.0
+                    )
+                    restrict = min(1.0, max(0.0, restrict))
+                allowed_qty = quantity * (1.0 - restrict)
+                banned = quantity - allowed_qty
+                displaced_eff = displaced + banned
+                post_flows[i][j][s] = allowed_qty
+                cells.append((j, flow, t, multiplier, displaced_eff, banned, restrict))
                 comp_i = components[i]
                 # Shock price pain beyond the tariff-driven phi*t term.
                 extra_rate = max(price_factor - 1.0 - phi * t, 0.0)
-                comp_i["tariff_revenue"] += t * border_factor * quantity
+                comp_i["tariff_revenue"] += t * border_factor * allowed_qty
                 comp_i["consumer_loss"] += (
-                    phi * t * quantity + 0.5 * phi * t * displaced
-                    + extra_rate * quantity + 0.5 * extra_rate * displaced
+                    phi * t * allowed_qty + 0.5 * phi * t * displaced
+                    + phi * t * banned + 0.5 * phi * t * banned
+                    + extra_rate * allowed_qty + 0.5 * extra_rate * displaced
+                    + extra_rate * banned
                 )
-                sector_components[i][s]["tariff_revenue"] += t * border_factor * quantity
+                sector_components[i][s]["tariff_revenue"] += t * border_factor * allowed_qty
                 sector_components[i][s]["consumer_loss"] += (
-                    phi * t * quantity + 0.5 * phi * t * displaced
-                    + extra_rate * quantity + 0.5 * extra_rate * displaced
+                    phi * t * allowed_qty + 0.5 * phi * t * displaced
+                    + phi * t * banned + 0.5 * phi * t * banned
+                    + extra_rate * allowed_qty + 0.5 * extra_rate * displaced
+                    + extra_rate * banned
                 )
                 if j in by_id:
-                    loss = (1.0 - phi) * t * quantity + 0.5 * (1.0 - phi) * t * displaced
+                    loss = (
+                        (1.0 - phi) * t * allowed_qty + 0.5 * (1.0 - phi) * t * displaced
+                        + (1.0 - phi) * t * banned + 0.5 * (1.0 - phi) * t * banned
+                    )
                     components[j]["export_producer_loss"] += loss
                     sector_components[j][s]["export_producer_loss"] += loss
+                    if banned > 0:
+                        components[j]["export_restricted_volume"] += banned
+                        sector_components[j][s]["export_restricted_volume"] += banned
             # One-step imported-input cost, origin-share weighted (5.5).
             if total_sector > 0:
                 weighted = sum(
-                    (flow / total_sector) * phi * t * multiplier
-                    for _, flow, t, multiplier, _ in cells
+                    (flow / total_sector) * (phi * t * multiplier + restrict * phi * 0.5)
+                    for _, flow, t, multiplier, _, _, restrict in cells
                 )
                 input_cost = input_share * domestic_output(cfg, i, s) * weighted
                 if shock and shock.get("kind") == "supply_chain_disruption":
@@ -479,29 +628,103 @@ def compute_outcomes(tariffs, cfg, shock=None, subsidies=None, reputation=None, 
                 gain = boost * domestic_output(cfg, i, s)
                 components[i]["producer_gain"] += gain
                 sector_components[i][s]["producer_gain"] += gain
-            # Diversion of displaced demand (5.4).
-            for j, flow, t, _multiplier, displaced in cells:
-                if displaced <= 0 or t <= 0:
+            # Diversion of displaced demand (5.4; capacity variant 5.15).
+            cap_cfg = _capacity_cfg(cfg)
+            for j, flow, t, _multiplier, displaced, banned, _restrict in cells:
+                if displaced <= 0 or (t <= 0 and banned <= 0):
                     continue
-                domestic_qty = diversion * displaced
+                if cap_cfg is None:
+                    domestic_qty = diversion * displaced
+                    components[i]["domestic_diverted_volume"] += domestic_qty
+                    gain = 0.5 * phi * t * domestic_qty
+                    components[i]["producer_gain"] += gain
+                    sector_components[i][s]["producer_gain"] += gain
+                    remainder = (1.0 - diversion) * displaced
+                    alt_total = total_sector - flow
+                    if remainder <= 0 or alt_total <= 0:
+                        continue
+                    for k in flows[i]:
+                        if k == j:
+                            continue
+                        qty = remainder * flows[i][k][s] / alt_total
+                        post_flows[i][k][s] += qty
+                        if k in by_id:
+                            recipient_gain = 0.5 * phi * t * qty
+                            components[k]["diverted_producer_gain"] += recipient_gain
+                            components[k]["diverted_volume"] += qty
+                            sector_components[k][s]["diverted_producer_gain"] += recipient_gain
+                    continue
+                # Capacity path: domestic attempt capped, foreign
+                # recipients water-filled against headroom, leftover
+                # transshipped or unmet (Mechanics 5.15).
+                headroom = cap_cfg["headroom"]
+                domestic_attempt = diversion * displaced
+                domestic_cap = headroom * domestic_output(cfg, i, s)
+                domestic_qty = min(domestic_attempt, domestic_cap)
                 components[i]["domestic_diverted_volume"] += domestic_qty
                 gain = 0.5 * phi * t * domestic_qty
                 components[i]["producer_gain"] += gain
                 sector_components[i][s]["producer_gain"] += gain
-                remainder = (1.0 - diversion) * displaced
-                alt_total = total_sector - flow
-                if remainder <= 0 or alt_total <= 0:
-                    continue
-                for k in flows[i]:
-                    if k == j:
+                pool = displaced - domestic_qty
+                weights = {
+                    k: flows[i][k][s]
+                    for k in flows[i]
+                    if k != j and flows[i][k][s] > 0
+                }
+                caps = {k: headroom * w for k, w in weights.items()}
+                placed, unmet = _waterfill(pool, weights, caps)
+                for k, qty in placed.items():
+                    if qty <= 0:
                         continue
-                    qty = remainder * flows[i][k][s] / alt_total
                     post_flows[i][k][s] += qty
                     if k in by_id:
                         recipient_gain = 0.5 * phi * t * qty
                         components[k]["diverted_producer_gain"] += recipient_gain
                         components[k]["diverted_volume"] += qty
                         sector_components[k][s]["diverted_producer_gain"] += recipient_gain
+                if cap_cfg["enabled"] and unmet > 1e-12:
+                    inters = {
+                        k: flows[i][k][s]
+                        for k in flows[i]
+                        if k not in (i, j)
+                        and flows[i][k][s] > 0
+                        and k in flows
+                        and flows[k].get(j, {}).get(s, 0.0) > 0
+                    }
+                    icaps = {k: headroom * w for k, w in inters.items()}
+                    attempts, unmet_after = _waterfill(unmet, inters, icaps)
+                    attempt_total = sum(attempts.values())
+                    if attempt_total > 0:
+                        seized = cap_cfg["seizure"] * attempt_total
+                        delivered_total = attempt_total - seized
+                        for k, attempted in attempts.items():
+                            if attempted <= 0:
+                                continue
+                            delivered = attempted * (1.0 - cap_cfg["seizure"])
+                            post_flows[i][k][s] += delivered
+                            components[i]["transshipped_volume"] += delivered
+                            sector_components[i][s]["transshipped_volume"] += delivered
+                            if k in by_id:
+                                margin = cap_cfg["premium"] * delivered
+                                components[k]["diverted_producer_gain"] += margin
+                                sector_components[k][s]["diverted_producer_gain"] += margin
+                        components[i]["seized_volume"] += seized
+                        sector_components[i][s]["seized_volume"] += seized
+                        components[i]["consumer_loss"] += (
+                            cap_cfg["premium"] * delivered_total
+                            + phi * max(t, 0.1) * seized
+                        )
+                        sector_components[i][s]["consumer_loss"] += (
+                            cap_cfg["premium"] * delivered_total
+                            + phi * max(t, 0.1) * seized
+                        )
+                        unmet = unmet_after
+                if unmet > 1e-12:
+                    components[i]["unmet_demand"] += unmet
+                    sector_components[i][s]["unmet_demand"] += unmet
+                    shortage_loss = 0.5 * phi * max(t, 0.1) * unmet
+                    components[i]["consumer_loss"] += shortage_loss
+                    sector_components[i][s]["consumer_loss"] += shortage_loss
 
     world_volume = sum(
         post_flows[i][j][s] for i in ids for j in post_flows[i] for s in sectors
@@ -657,6 +880,10 @@ def _sync_metrics(state, cfg):
             "employment_signal": round(data["employment_signal"], 6),
             "price_pain_fraction": round(data["price_pain_fraction"], 6),
             "diverted_volume": round(data["diverted_volume"], 4),
+            "export_restricted_volume": round(data.get("export_restricted_volume", 0.0), 4),
+            "unmet_demand": round(data.get("unmet_demand", 0.0), 4),
+            "transshipped_volume": round(data.get("transshipped_volume", 0.0), 4),
+            "seized_volume": round(data.get("seized_volume", 0.0), 4),
             "trade_balance_bn": round(exports_bn - imports_bn, 4),
             "sector_employment": sector_employment,
         }
@@ -678,11 +905,31 @@ def _subsidy_boosts(state):
     return boosts
 
 
+def _effective_tariffs(state, cfg):
+    """Base tariffs overlaid with active remedy duties (Mechanics 5.14)."""
+    tariffs = state["tariffs"]
+    remedies = state.get("remedies") or {}
+    if not remedies:
+        return tariffs
+    effective = copy.deepcopy(tariffs)
+    for actor, by_partner in remedies.items():
+        for partner, by_sector in (by_partner or {}).items():
+            for sector, entry in (by_sector or {}).items():
+                if int(entry.get("remaining", 0)) > 0:
+                    effective[actor][partner][sector] = _clamp_level(
+                        float(entry["level"]), cfg, actor, partner, sector,
+                        state.get("membership"),
+                    )
+    return effective
+
+
 def _outcome_kwargs(state, cfg):
     kwargs = {
         "shock": state.get("shock"),
         "subsidies": _subsidy_boosts(state),
         "reputation": state.get("reputation_current") or {},
+        "export_restrictions": state.get("export_restrictions") or {},
+        "membership": state.get("membership") or {},
     }
     if cfg.get("persistent_flows"):
         kwargs["flows_override"] = state.get("flow_baseline")
@@ -703,13 +950,29 @@ def _normalize_state(state, cfg):
         "row_id": ROW_ID,
     })
     state.setdefault("turn", 1)
+    # Schema v3 state defaults (membership must exist before clamping).
+    membership = state.get("membership") if isinstance(state.get("membership"), dict) else {}
+    state["membership"] = {cid: membership.get(cid) for cid in ids}
+    if not isinstance(state.get("bloc_since"), dict):
+        state["bloc_since"] = {}
+    if not isinstance(state.get("bloc_cooldown_until"), dict):
+        state["bloc_cooldown_until"] = {}
+    if not isinstance(state.get("export_restrictions"), dict):
+        state["export_restrictions"] = {}
+    if not isinstance(state.get("remedies"), dict):
+        state["remedies"] = {}
+    if not isinstance(state.get("dispute_filings"), list):
+        state["dispute_filings"] = []
+    if not isinstance(state.get("incoming_raises"), dict):
+        state["incoming_raises"] = {}
     tariffs = _empty_tariffs(cfg)
     old_tariffs = state.get("tariffs", {})
     for i in ids:
         for j in ids:
             for s in sectors:
                 tariffs[i][j][s] = _clamp_level(
-                    old_tariffs.get(i, {}).get(j, {}).get(s, 0.0), cfg, i, j, s
+                    old_tariffs.get(i, {}).get(j, {}).get(s, 0.0), cfg, i, j, s,
+                    state["membership"],
                 )
     state["tariffs"] = tariffs
     if not isinstance(state.get("pending"), dict):
@@ -757,7 +1020,7 @@ def _normalize_state(state, cfg):
     state["reputation_current"] = {}
     if not isinstance(state.get("flow_baseline"), dict) or not state["flow_baseline"]:
         state["flow_baseline"] = baseline_flows(cfg)
-    state["outcomes"] = compute_outcomes(state["tariffs"], cfg, **_outcome_kwargs(state, cfg))
+    state["outcomes"] = compute_outcomes(_effective_tariffs(state, cfg), cfg, **_outcome_kwargs(state, cfg))
     return _sync_metrics(state, cfg)
 
 
@@ -824,14 +1087,16 @@ def _recompute_pending_costs(state, actor, cfg):
     return total
 
 
-def _queue_level(state, actor, partner, sector, level, cfg):
+def _queue_level(state, actor, partner, sector, level, cfg, enforce_budget=True):
     """Queue an absolute level, charging the net cost of this pending cell.
 
     Revising an already-pending cell replaces its previous charge: the
     affordability check uses (new cell cost - old cell cost), so lowering
     a pending level refunds capital instead of charging again.
+    Retaliate expansion passes enforce_budget=False (one slot total for
+    the bundle, capital still charged per cell; Mechanics 5.14).
     """
-    level = _clamp_level(level, cfg, actor, partner, sector)
+    level = _clamp_level(level, cfg, actor, partner, sector, state.get("membership"))
     _recompute_pending_costs(state, actor, cfg)
     pending_level = _pending_level(state, actor, partner, sector)
     old_cost = (
@@ -845,7 +1110,7 @@ def _queue_level(state, actor, partner, sector, level, cfg):
     pending_actor = state["pending"].setdefault(actor, {})
     is_new_cell = sector not in pending_actor.get(partner, {})
     count = sum(len(cell) for cell in pending_actor.values())
-    if is_new_cell and count >= int(cfg["action_budget"]):
+    if enforce_budget and is_new_cell and count >= int(cfg["action_budget"]):
         raise ValueError(f"{actor} action budget exhausted this turn")
     pending_actor.setdefault(partner, {})[sector] = level
     _recompute_pending_costs(state, actor, cfg)
@@ -873,6 +1138,32 @@ def apply_set_tariff(state, payload, cfg):
     return state
 
 
+def _restriction(state, exporter, importer, sector):
+    return float(
+        ((state.get("export_restrictions") or {}).get(exporter, {}).get(importer, {}) or {}).get(sector, 0.0) or 0.0
+    )
+
+
+def _remedy_unlocked(state, cfg, actor, partner, sector):
+    """Mechanics 5.14: aged dispute + residual pressure on the partner."""
+    mech = _mech_cfg(cfg)
+    turn = int(state["turn"])
+    pressure = float(
+        ((state.get("dispute_pressure") or {}).get(partner, {}) or {}).get(sector, 0.0)
+    )
+    if pressure < mech["remedy_threshold"] - 1e-12:
+        return False
+    for filing in state.get("dispute_filings", []):
+        if (
+            filing.get("actor") == actor
+            and filing.get("partner") == partner
+            and filing.get("sector") == sector
+            and turn - int(filing.get("turn", 0)) >= mech["remedy_delay"]
+        ):
+            return True
+    return False
+
+
 def build_mask(state, cfg, actor):
     """Engine-produced legality mask for one actor (Mechanics 5.1, agent.md 7.3)."""
     if actor not in country_ids(cfg):
@@ -886,6 +1177,10 @@ def build_mask(state, cfg, actor):
     accept_mask = {}
     exemption_mask = {}
     dispute_mask = {}
+    export_impose_mask = {}
+    export_lift_mask = {}
+    remedy_mask = {}
+    membership = state.get("membership") or {}
     active_deal_cells = {
         (d["proposer"], d["partner"], d["sector"]) for d in state.get("deals", [])
     }
@@ -901,10 +1196,13 @@ def build_mask(state, cfg, actor):
         accept_mask[partner] = {}
         exemption_mask[partner] = {}
         dispute_mask[partner] = {}
+        export_impose_mask[partner] = {}
+        export_lift_mask[partner] = {}
+        remedy_mask[partner] = {}
         for sector in sector_ids(cfg):
             base = _base_level(state, actor, partner, sector)
             floor = _cell_floor(cfg, actor, partner, sector)
-            ceiling = _cell_ceiling(cfg, actor, partner, sector)
+            ceiling = _cell_ceiling(cfg, actor, partner, sector, membership)
             raise_mask[partner][sector] = {
                 tier: base < ceiling - 1e-12 and float(costs[tier]) <= available + 1e-12
                 for tier in ("low", "medium", "high")
@@ -935,6 +1233,24 @@ def build_mask(state, cfg, actor):
                 tier: mech["dispute_cost"] <= available + 1e-12
                 for tier in ("low", "medium", "high")
             }
+            current_restrict = _restriction(state, actor, partner, sector)
+            export_impose_mask[partner][sector] = {
+                tier: current_restrict < 1.0 - 1e-9
+                and float(costs[tier]) <= available + 1e-12
+                for tier in ("low", "medium", "high")
+            }
+            export_lift_mask[partner][sector] = {
+                tier: current_restrict > 1e-9
+                and float(costs[tier]) <= available + 1e-12
+                for tier in ("low", "medium", "high")
+            }
+            remedy_open = _remedy_unlocked(state, cfg, actor, partner, sector)
+            remedy_mask[partner][sector] = {
+                tier: remedy_open
+                and base < ceiling - 1e-12
+                and float(costs[tier]) * mech["remedy_cost_factor"] <= available + 1e-12
+                for tier in ("low", "medium", "high")
+            }
     gdp = float(_by_id(cfg)[actor]["gdp"])
     subsidize_mask = {}
     for sector in sector_ids(cfg):
@@ -944,6 +1260,33 @@ def build_mask(state, cfg, actor):
             and mech["subsidy_cost"][tier] <= available + 1e-12
             and float(state["reserves"][actor]) + 1e-12 >= mech["subsidy_debit"][tier] * gdp
             for tier in ("low", "medium", "high")
+        }
+    # M9 masks: blocs, retaliate bundles (Mechanics 5.12/5.14).
+    turn_now = int(state["turn"])
+    own_bloc = membership.get(actor)
+    cooldown_until = int((state.get("bloc_cooldown_until") or {}).get(actor, 0))
+    join_mask = {}
+    for bloc in _blocs(cfg):
+        join_mask[bloc["id"]] = bool(
+            own_bloc != bloc["id"]
+            and own_bloc is None
+            and actor in (bloc.get("eligible") or [])
+            and turn_now > cooldown_until
+            and mech["bloc_join_cost"] <= available + 1e-12
+        )
+    leave_mask = bool(
+        own_bloc is not None and mech["bloc_leave_cost"] <= available + 1e-12
+    )
+    retaliate_mask = {}
+    incoming_all = state.get("incoming_raises") or {}
+    for partner in country_ids(cfg):
+        if partner == actor:
+            continue
+        incoming = (incoming_all.get(partner, {}) or {}).get(actor, {}) or {}
+        retaliate_mask[partner] = {
+            "mirror": bool(incoming) and available > 0,
+            "broad": bool(incoming) and available > 0,
+            "sector_matched": {s: s in incoming for s in sector_ids(cfg)},
         }
     pending_count = sum(
         len(cell) for cell in state["pending"].get(actor, {}).values()
@@ -962,6 +1305,12 @@ def build_mask(state, cfg, actor):
         "exemption": exemption_mask,
         "dispute": dispute_mask,
         "subsidize": subsidize_mask,
+        "join_bloc": join_mask,
+        "leave_bloc": leave_mask,
+        "export_impose": export_impose_mask,
+        "export_lift": export_lift_mask,
+        "retaliate": retaliate_mask,
+        "remedy": remedy_mask,
         "do_nothing": True,
         "action_budget_remaining": max(0, int(cfg["action_budget"]) - slots_used),
         "political_capital_available": available,
@@ -1054,6 +1403,21 @@ def build_observation(state, cfg, actor):
         },
         "dispute_pressure": dict(state.get("dispute_pressure", {}).get(actor, {})),
         "subsidies": copy.deepcopy((state.get("subsidies") or {}).get(actor, {})),
+        "membership": copy.deepcopy(state.get("membership") or {}),
+        "own_bloc": (state.get("membership") or {}).get(actor),
+        "export_restrictions": copy.deepcopy(state.get("export_restrictions") or {}),
+        "export_restrictions_imposed": copy.deepcopy(
+            (state.get("export_restrictions") or {}).get(actor, {})
+        ),
+        "export_restrictions_received": {
+            partner: copy.deepcopy((state.get("export_restrictions") or {}).get(partner, {}).get(actor, {}))
+            for partner in ids if partner != actor
+        },
+        "incoming_raises_last_turn": copy.deepcopy(
+            {p: ((state.get("incoming_raises") or {}).get(p, {}) or {}).get(actor, {})
+             for p in ids if p != actor}
+        ),
+        "remedies": copy.deepcopy((state.get("remedies") or {}).get(actor, {})),
         "global": {
             "world_trade_index": state["outcomes"]["world_trade_index"],
             "baseline_world_trade_volume": state["outcomes"]["baseline_world_trade_volume"],
@@ -1085,7 +1449,7 @@ def _decode_action(state, cfg, actor, action):
     step = float(cfg["tier_steps"][tier])
     base = _base_level(state, actor, partner, sector)
     level = base + step if kind == "raise_tariff" else base - step
-    return partner, sector, _clamp_level(level, cfg, actor, partner, sector)
+    return partner, sector, _clamp_level(level, cfg, actor, partner, sector, state.get("membership"))
 
 
 def _charge_capital(state, actor, amount):
@@ -1102,9 +1466,41 @@ def _apply_special(state, cfg, actor, action, slots_used):
     mech = _mech_cfg(cfg)
     kind = action.get("type")
     sector = action.get("sector")
+    ids = country_ids(cfg)
+    # M9 bloc actions carry no sector (join partner = bloc id).
+    if kind == "join_bloc":
+        bloc_id = action.get("partner")
+        bloc = _bloc_by_id(cfg, bloc_id)
+        membership = state.setdefault("membership", {})
+        if bloc is None or membership.get(actor) is not None:
+            return False
+        if actor not in (bloc.get("eligible") or []):
+            return False
+        if int(state["turn"]) <= int((state.get("bloc_cooldown_until") or {}).get(actor, 0)):
+            return False
+        if mech["bloc_join_cost"] > _available_capital(state, actor) + 1e-12:
+            return False
+        _charge_capital(state, actor, mech["bloc_join_cost"])
+        membership[actor] = bloc_id
+        state.setdefault("bloc_since", {})[actor] = int(state["turn"])
+        _note(state, f"{actor} joined the {bloc_id} bloc.")
+        return True
+    if kind == "leave_bloc":
+        membership = state.setdefault("membership", {})
+        if membership.get(actor) is None:
+            return False
+        if mech["bloc_leave_cost"] > _available_capital(state, actor) + 1e-12:
+            return False
+        _charge_capital(state, actor, mech["bloc_leave_cost"])
+        left = membership[actor]
+        membership[actor] = None
+        state.setdefault("bloc_cooldown_until", {})[actor] = (
+            int(state["turn"]) + mech["bloc_cooldown"]
+        )
+        _note(state, f"{actor} left the {left} bloc.")
+        return True
     if sector not in sector_ids(cfg):
         return False
-    ids = country_ids(cfg)
     if kind == "subsidize":
         tier = action.get("tier", "medium")
         if tier not in mech["subsidy_cost"]:
@@ -1129,6 +1525,52 @@ def _apply_special(state, cfg, actor, action, slots_used):
     partner = action.get("partner")
     if partner not in ids or partner == actor:
         return False
+    if kind in ("impose_export_control", "lift_export_control"):
+        tier = action.get("tier", "medium")
+        if tier not in mech["export_steps"]:
+            return False
+        cost = float(costs.get(tier, 10.0)) if (costs := cfg["political_capital"]["costs"]) else 10.0
+        if cost > _available_capital(state, actor) + 1e-12:
+            return False
+        current = _restriction(state, actor, partner, sector)
+        step = mech["export_steps"][tier]
+        new_value = current + step if kind == "impose_export_control" else current - step
+        new_value = min(1.0, max(0.0, new_value))
+        if abs(new_value - current) <= 1e-12:
+            return False
+        _charge_capital(state, actor, cost)
+        cell = (
+            state.setdefault("export_restrictions", {})
+            .setdefault(actor, {})
+            .setdefault(partner, {})
+        )
+        cell[sector] = new_value
+        verb = "imposed export controls" if kind == "impose_export_control" else "lifted export controls"
+        _note(state, f"{actor} {verb} on {partner} ({sector}): {new_value:.0%} restricted.")
+        return True
+    if kind == "apply_remedy":
+        tier = action.get("tier", "medium")
+        if tier not in cfg["tier_steps"]:
+            return False
+        if not _remedy_unlocked(state, cfg, actor, partner, sector):
+            return False
+        cost = float(cfg["political_capital"]["costs"][tier]) * mech["remedy_cost_factor"]
+        if cost > _available_capital(state, actor) + 1e-12:
+            return False
+        base = _base_level(state, actor, partner, sector)
+        level = _clamp_level(
+            base + float(cfg["tier_steps"][tier]), cfg, actor, partner, sector,
+            state.get("membership"),
+        )
+        if level <= base + 1e-12:
+            return False
+        _charge_capital(state, actor, cost)
+        state.setdefault("remedies", {}).setdefault(actor, {}).setdefault(partner, {})[sector] = {
+            "level": level,
+            "remaining": mech["remedy_duration"],
+        }
+        _note(state, f"{actor} imposed a provisional remedy duty on {partner} ({sector}).")
+        return True
     if kind == "propose_deal":
         if mech["deal_propose_cost"] > _available_capital(state, actor) + 1e-12:
             return False
@@ -1169,7 +1611,7 @@ def _apply_special(state, cfg, actor, action, slots_used):
         agreed = {}
         for importer, exporter in ((partner, actor), (actor, partner)):
             base = _base_level(state, importer, exporter, sector)
-            level = _clamp_level(base - step, cfg, importer, exporter, sector)
+            level = _clamp_level(base - step, cfg, importer, exporter, sector, state.get("membership"))
             state["tariffs"][importer][exporter][sector] = level
             agreed[(importer, exporter)] = level
             pending_side = state.get("pending", {}).get(importer, {})
@@ -1193,9 +1635,62 @@ def _apply_special(state, cfg, actor, action, slots_used):
         pressure = state.setdefault("dispute_pressure", {})
         target = pressure.setdefault(partner, {s: 0.0 for s in sector_ids(cfg)})
         target[sector] = float(target.get(sector, 0.0)) + mech["dispute_pressure"]
+        state.setdefault("dispute_filings", []).append({
+            "actor": actor, "partner": partner, "sector": sector,
+            "turn": int(state["turn"]),
+        })
         _note(state, f"{actor} filed a trade dispute against {partner} ({sector}).")
         return True
     return False
+
+
+def _apply_retaliate(state, cfg, actor, action, slots_used, budget, seen):
+    """Expand a retaliate bundle into pending raises (Mechanics 5.14).
+
+    One action slot total; capital is charged per targeted cell by
+    `_queue_level`. Returns True when at least one cell was queued.
+    """
+    if slots_used >= budget:
+        return False
+    partner = action.get("partner")
+    if partner == actor or partner not in country_ids(cfg):
+        return False
+    incoming = ((state.get("incoming_raises") or {}).get(partner, {}) or {}).get(actor, {}) or {}
+    if not incoming:
+        return False
+    mode = action.get("sector")
+    tier = action.get("tier", "medium")
+    if tier not in cfg["tier_steps"]:
+        return False
+    if mode == "mirror":
+        cells = [(s, float(incoming[s])) for s in sector_ids(cfg) if s in incoming]
+    elif mode == "broad":
+        cells = [(s, float(cfg["tier_steps"][tier])) for s in sector_ids(cfg)]
+    elif mode in sector_ids(cfg):
+        if mode not in incoming:
+            return False
+        cells = [(mode, float(cfg["tier_steps"][tier]))]
+    else:
+        return False
+    accepted = 0
+    for sector, step in cells:
+        if (partner, sector) in seen:
+            continue
+        base = _base_level(state, actor, partner, sector)
+        level = _clamp_level(
+            base + step, cfg, actor, partner, sector, state.get("membership")
+        )
+        if level <= base + 1e-12:
+            continue
+        seen.add((partner, sector))
+        try:
+            _queue_level(state, actor, partner, sector, level, cfg, enforce_budget=False)
+        except ValueError:
+            continue
+        accepted += 1
+    if accepted:
+        _note(state, f"{actor} retaliated against {partner} across {accepted} sector(s).")
+    return accepted > 0
 
 
 def apply_actions(state, actions_by_actor, cfg):
@@ -1218,7 +1713,16 @@ def apply_actions(state, actions_by_actor, cfg):
         )
         for action in actions:
             kind = action.get("type") if isinstance(action, dict) else None
-            if kind in ("propose_deal", "accept_deal", "file_dispute", "subsidize"):
+            if kind == "retaliate":
+                try:
+                    if _apply_retaliate(state, cfg, actor, action, slots_used, budget, seen):
+                        slots_used += 1
+                except (ValueError, KeyError, TypeError):
+                    continue
+                continue
+            if kind in ("propose_deal", "accept_deal", "file_dispute", "subsidize",
+                        "join_bloc", "leave_bloc", "impose_export_control",
+                        "lift_export_control", "apply_remedy"):
                 if slots_used >= budget:
                     continue
                 try:
@@ -1240,7 +1744,8 @@ def apply_actions(state, actions_by_actor, cfg):
                     seen.add((partner, sector))
                     base = _base_level(state, actor, partner, sector)
                     level = _clamp_level(
-                        base - float(cfg["tier_steps"]["medium"]), cfg, actor, partner, sector
+                        base - float(cfg["tier_steps"]["medium"]), cfg, actor, partner, sector,
+                        state.get("membership"),
                     )
                     decoded = (partner, sector, level)
                 else:
@@ -1474,7 +1979,7 @@ def end_turn(state, payload, cfg, agent_actions=None):
                 if level is None:
                     continue
                 old = float(state["tariffs"][actor][partner][sector])
-                level = _clamp_level(level, cfg, actor, partner, sector)
+                level = _clamp_level(level, cfg, actor, partner, sector, state.get("membership"))
                 if level != old:
                     direction = 1 if level > old else -1
                     dir_key = f"{actor}|{partner}|{sector}"
@@ -1498,6 +2003,16 @@ def end_turn(state, payload, cfg, agent_actions=None):
     pending_costs = state.get("pending_costs", {})
     state["pending_costs"] = {}
     state["action_log"] = list(state.get("action_log", [])) + applied
+    # Retaliate source data (Mechanics 5.14): only this turn's raises.
+    incoming_raises = {}
+    for entry in applied:
+        if entry["type"] == "raise_tariff":
+            step = float(entry["level"]) - float(entry["previous"])
+            if step > 0:
+                incoming_raises.setdefault(entry["actor"], {}).setdefault(
+                    entry["partner"], {}
+                )[entry["sector"]] = step
+    state["incoming_raises"] = incoming_raises
 
     capital_cfg = cfg["political_capital"]
     for cid in country_ids(cfg):
@@ -1513,7 +2028,7 @@ def end_turn(state, payload, cfg, agent_actions=None):
         for cid in country_ids(cfg)
     }
     _advance_shock(state, cfg)
-    state["outcomes"] = compute_outcomes(state["tariffs"], cfg, **_outcome_kwargs(state, cfg))
+    state["outcomes"] = compute_outcomes(_effective_tariffs(state, cfg), cfg, **_outcome_kwargs(state, cfg))
     for cid in country_ids(cfg):
         state["reserves"][cid] = float(state["reserves"][cid]) + state["outcomes"]["countries"][cid]["tariff_revenue"]
     _approval_update(state, state["outcomes"], cfg)
@@ -1531,6 +2046,18 @@ def end_turn(state, payload, cfg, agent_actions=None):
                 del state["subsidies"][actor][sector]
         if not state["subsidies"][actor]:
             del state["subsidies"][actor]
+    # Remedy duties count down like subsidies (Mechanics 5.14).
+    for actor in list((state.get("remedies") or {}).keys()):
+        for partner in list(state["remedies"][actor].keys()):
+            for sector in list(state["remedies"][actor][partner].keys()):
+                entry = state["remedies"][actor][partner][sector]
+                entry["remaining"] = int(entry.get("remaining", 0)) - 1
+                if entry["remaining"] <= 0:
+                    del state["remedies"][actor][partner][sector]
+            if not state["remedies"][actor][partner]:
+                del state["remedies"][actor][partner]
+        if not state["remedies"][actor]:
+            del state["remedies"][actor]
     shock_now = state.get("shock")
     if shock_now:
         shock_now["remaining"] = int(shock_now.get("remaining", 0)) - 1
@@ -1617,7 +2144,9 @@ def handle(state, payload, cfg):
         return _attach_advisor(state, cfg, actor)
     if kind == "set_tariff":
         return _attach_advisor(apply_set_tariff(state, payload, cfg), cfg, actor)
-    if kind in ("propose_deal", "accept_deal", "grant_exemption", "file_dispute", "subsidize"):
+    if kind in ("propose_deal", "accept_deal", "grant_exemption", "file_dispute", "subsidize",
+                "join_bloc", "leave_bloc", "impose_export_control", "lift_export_control",
+                "retaliate", "apply_remedy"):
         entry = {
             "actor": actor,
             "type": kind,

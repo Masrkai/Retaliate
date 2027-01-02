@@ -51,7 +51,10 @@ def personalities_to_array(env, personalities):
 
 def feature_dim(env):
     n, s = env.num_actors, env.num_sectors
-    return 4 * n * s + 2 * s + 5 + 7 + 2 + personality_dim(env) + n + n * s + n + 2 * s + 6
+    # Base blocks plus schema-v3 blocks appended in build_features:
+    # bloc id scalar (1) + same-bloc row (n) + imposed/received
+    # restriction rows (2 * n * s).
+    return 4 * n * s + 2 * s + 5 + 7 + 2 + personality_dim(env) + n + n * s + n + 2 * s + 6 + 1 + n + 2 * n * s
 
 
 def build_features(env, obs, personalities):
@@ -76,6 +79,13 @@ def build_features(env, obs, personalities):
     global_feats = jnp.broadcast_to(obs["global_stats"], (n, obs["global_stats"].shape[0]))
     proposals_in = jnp.transpose(obs["proposals"], (1, 0, 2)).astype(jnp.float64)
     shock_feats = jnp.broadcast_to(obs["shock_feats"], (n, obs["shock_feats"].shape[0]))
+    # Schema v3 blocks (absent in hand-built legacy obs dicts -> zeros).
+    bloc_id = obs.get("bloc_id", jnp.full((n,), -1, dtype=jnp.int32))
+    same_bloc = ((bloc_id[:, None] == bloc_id[None, :]) & (bloc_id[:, None] >= 0)).astype(jnp.float64)
+    bloc_scalar = (jnp.maximum(bloc_id, 0).astype(jnp.float64) / max(1, getattr(env, "num_blocs", 1)))[:, None]
+    restrict = obs.get("export_restrict", jnp.zeros((n, n, s)))
+    restrict_received = jnp.transpose(restrict, (1, 0, 2)).reshape(n, n * s)
+    restrict_imposed = restrict.reshape(n, n * s)
     parts = [
         row.reshape(n, n * s),
         col.reshape(n, n * s),
@@ -92,6 +102,10 @@ def build_features(env, obs, personalities):
         obs["dispute_pressure"],
         obs["subsidy_boost"],
         shock_feats,
+        bloc_scalar,
+        same_bloc,
+        restrict_imposed,
+        restrict_received,
     ]
     return jnp.clip(jnp.concatenate(parts, axis=-1), -10.0, 10.0)
 

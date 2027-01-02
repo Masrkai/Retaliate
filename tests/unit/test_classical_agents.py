@@ -130,7 +130,12 @@ class TestClassicalCores(unittest.TestCase):
     def test_opportunist_only_on_third_party_war(self):
         state = multi_country.initial_state(CFG)
         ctx = context_for(state, "USA", "opportunist")
-        self.assertEqual(decide(opportunist, ctx), [{"type": "do_nothing"}])
+        # M9: with no diversion to capture, the opportunist shelters in
+        # the first eligible bloc instead of doing nothing.
+        idle = decide(opportunist, ctx)
+        self.assertEqual(len(idle), 1)
+        self.assertEqual(idle[0]["type"], "join_bloc")
+        self.assertEqual(idle[0]["partner"], "americas")
 
         state["tariffs"]["EU"]["CHN"]["steel_metals"] = 0.3
         state["outcomes"] = multi_country.compute_outcomes(state["tariffs"], CFG)
@@ -188,7 +193,44 @@ class TestClassicalCores(unittest.TestCase):
                     for action in actions:
                         if action["type"] == "do_nothing":
                             continue
-                        key = "raise" if action["type"] == "raise_tariff" else "cut"
+                        atype = action["type"]
+                        if atype == "join_bloc":
+                            self.assertTrue(
+                                ctx["mask"]["join_bloc"][action["partner"]],
+                                f"{core_name}/{actor} violated mask: {action}",
+                            )
+                            continue
+                        if atype == "leave_bloc":
+                            self.assertTrue(
+                                ctx["mask"]["leave_bloc"],
+                                f"{core_name}/{actor} violated mask: {action}",
+                            )
+                            continue
+                        if atype == "retaliate":
+                            entry = ctx["mask"]["retaliate"][action["partner"]]
+                            if action["sector"] in ("mirror", "broad"):
+                                ok = entry[action["sector"]]
+                            else:
+                                ok = entry["sector_matched"][action["sector"]]
+                            self.assertTrue(ok, f"{core_name}/{actor} violated mask: {action}")
+                            continue
+                        if atype == "subsidize":
+                            self.assertTrue(
+                                ctx["mask"]["subsidize"][action["sector"]][action["tier"]],
+                                f"{core_name}/{actor} violated mask: {action}",
+                            )
+                            continue
+                        key = {
+                            "raise_tariff": "raise",
+                            "cut_tariff": "cut",
+                            "propose_deal": "propose_deal",
+                            "accept_deal": "accept_deal",
+                            "grant_exemption": "exemption",
+                            "file_dispute": "dispute",
+                            "impose_export_control": "export_impose",
+                            "lift_export_control": "export_lift",
+                            "apply_remedy": "remedy",
+                        }[atype]
                         entry = ctx["mask"][key][action["partner"]][action["sector"]]
                         self.assertTrue(
                             entry[action["tier"]],

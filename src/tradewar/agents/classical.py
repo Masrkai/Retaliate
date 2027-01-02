@@ -57,7 +57,36 @@ _MASK_KEYS = {
     "accept_deal": "accept_deal",
     "grant_exemption": "exemption",
     "file_dispute": "dispute",
+    "impose_export_control": "export_impose",
+    "lift_export_control": "export_lift",
+    "apply_remedy": "remedy",
 }
+
+
+def _legal_retaliate(ctx, partner, mode_sector, tier="medium"):
+    entry = (ctx["mask"].get("retaliate") or {}).get(partner, {})
+    if mode_sector in ("mirror", "broad"):
+        if entry.get(mode_sector):
+            return {"type": "retaliate", "partner": partner, "sector": mode_sector, "tier": tier}
+        return None
+    if (entry.get("sector_matched") or {}).get(mode_sector):
+        return {"type": "retaliate", "partner": partner, "sector": mode_sector, "tier": tier}
+    return None
+
+
+def _legal_join(ctx):
+    join_mask = ctx["mask"].get("join_bloc") or {}
+    dummy_sector = ctx["observation"]["sectors"][0]
+    for bloc_id, ok in join_mask.items():
+        if ok:
+            return {"type": "join_bloc", "partner": bloc_id, "sector": dummy_sector}
+    return None
+
+
+def _legal_leave(ctx):
+    if ctx["mask"].get("leave_bloc"):
+        return {"type": "leave_bloc", "sector": ctx["observation"]["sectors"][0]}
+    return None
 
 
 def _legal_action(ctx, kind, partner, sector, preferred_tier):
@@ -131,6 +160,22 @@ def tit_for_tat(contexts, rngs=None):
         scored = []
         worst = (0.0, None, None)
         for partner, feat in _partners(ctx).items():
+            # Schema v3: prefer the one-slot retaliate bundle (mirror)
+            # over cell-by-cell raises when it is legal (Mechanics 5.14).
+            bundle = _legal_retaliate(ctx, partner, "mirror")
+            max_incoming = max(
+                (float(feat["incoming_tariffs_by_sector"][s]) for s in ctx["observation"]["sectors"]),
+                default=0.0,
+            )
+            if bundle is not None and max_incoming > 0:
+                scored.append((max_incoming, bundle))
+                if max_incoming > worst[0]:
+                    worst_sector = max(
+                        ctx["observation"]["sectors"],
+                        key=lambda s: float(feat["incoming_tariffs_by_sector"][s]),
+                    )
+                    worst = (max_incoming, partner, worst_sector)
+                continue
             for sector in ctx["observation"]["sectors"]:
                 incoming = float(feat["incoming_tariffs_by_sector"][sector])
                 own = float(feat["own_tariffs_by_sector"][sector])
@@ -173,6 +218,22 @@ def hawk(contexts, rngs=None):
                 action = _legal_action(ctx, "raise_tariff", partner, sector, preferred)
                 if action is not None:
                     scored.append((score, action))
+        # Schema v3: a hawk also reaches for export controls on the
+        # partner market where its exporters are most exposed.
+        if aggression >= 0.5:
+            best_exp = (0.0, None, None)
+            for partner, feat in _partners(ctx).items():
+                for sector in ctx["observation"]["sectors"]:
+                    flow = float(feat.get("imports_from_actor_by_sector", {}).get(sector, 0.0))
+                    if flow > best_exp[0]:
+                        best_exp = (flow, partner, sector)
+            if best_exp[1] is not None:
+                action = _legal_action(
+                    ctx, "impose_export_control", best_exp[1], best_exp[2],
+                    "high" if aggression >= 0.7 else "medium",
+                )
+                if action is not None:
+                    scored.append((best_exp[0] * 0.5, action))
         _accept_proposals(ctx, scored, 0.8)
         lobby = ctx["observation"]["sector_features"]
         best_sector = max(
@@ -215,6 +276,25 @@ def dove(contexts, rngs=None):
                 if action is not None:
                     scored.append((own * (0.5 + lobby), action))
         _accept_proposals(ctx, scored, 0.25)
+        # Schema v3: doves join blocs and lift export controls as
+        # conciliation signals when the mask allows.
+        join = _legal_join(ctx)
+        if join is not None and not scored and worst_incoming[0] <= 0.5:
+            # Only when there is no cut/concession already scored and
+            # the dove is not in heavy-retaliation territory.
+            scored.append((0.15, join))
+        lift_mask = ctx["mask"].get("export_lift") or {}
+        for partner, by_sector in lift_mask.items():
+            lifted = False
+            for sector, tiers in by_sector.items():
+                if any(tiers.values()):
+                    action = _legal_action(ctx, "lift_export_control", partner, sector, "low")
+                    if action is not None:
+                        scored.append((0.6, action))
+                        lifted = True
+                        break
+            if lifted:
+                break
         if 0.25 <= worst_incoming[0] < 0.5 and worst_incoming[1] is not None:
             prop_partner, prop_sector = worst_incoming[1]
             if _credibility(ctx, prop_partner) >= 0.3:
@@ -328,6 +408,19 @@ def utility(contexts, rngs=None):
             subsidy = _legal_subsidy(ctx, lobby_sector, "medium")
             if subsidy is not None:
                 scored.append((0.3, subsidy))
+        # Schema v3: remedy when unlocked, bloc entry for deal-seekers,
+        # retaliate bundle under heavy incoming tariffs (Mechanics 5.14).
+        if worst_incoming[0] >= 0.4 and worst_incoming[1] is not None:
+            bundle = _legal_retaliate(ctx, worst_incoming[1], "mirror")
+            if bundle is not None:
+                scored.append((0.45, bundle))
+            remedy = _legal_action(ctx, "apply_remedy", worst_incoming[1], worst_incoming[2], "medium")
+            if remedy is not None:
+                scored.append((0.5, remedy))
+        if float(personality["deal_seeking"]) >= 0.5:
+            join = _legal_join(ctx)
+            if join is not None:
+                scored.append((0.35, join))
         out[actor] = _finish(ctx, scored)
     return out
 
@@ -379,5 +472,7 @@ def opportunist(contexts, rngs=None):
             action = _legal_action(ctx, "raise_tariff", exporter, sector, "low")
             out[actor] = [action] if action is not None else [{"type": "do_nothing"}]
         else:
-            out[actor] = [{"type": "do_nothing"}]
+            # Schema v3: with no diversion to capture, shelter in a bloc.
+            join = _legal_join(ctx)
+            out[actor] = [join] if join is not None else [{"type": "do_nothing"}]
     return out

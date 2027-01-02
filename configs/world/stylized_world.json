@@ -28,6 +28,15 @@
   "subsidy": {"duration_turns": 4, "boost": {"low": 0.02, "medium": 0.05, "high": 0.10}, "debit_gdp_fraction": {"low": 0.005, "medium": 0.01, "high": 0.02}, "costs": {"low": 10.0, "medium": 15.0, "high": 20.0}},
   "dispute": {"cost": 5.0, "pressure": 1.0, "decay": 0.5},
   "shocks": {"enabled": true, "probability_per_turn": 0.1, "cooldown_turns": 4, "kinds": {"commodity_price_spike": {"magnitude": 0.10, "duration_turns": 2}, "supply_chain_disruption": {"magnitude": 0.10, "duration_turns": 3}, "currency_swing": {"magnitude": 0.08, "duration_turns": 2}, "demand_slump": {"magnitude": 0.05, "duration_turns": 3}}},
+  "blocs": [
+    {"id": "americas", "name": "Americas bloc", "eligible": ["USA", "CAN", "MEX"], "internal_rate": 0.0},
+    {"id": "pacific", "name": "Pacific bloc", "eligible": ["CHN", "JPN", "IND"], "internal_rate": 0.0}
+  ],
+  "bloc": {"join_cost": 15.0, "leave_cost": 15.0, "rejoin_cooldown_turns": 4},
+  "export_control": {"steps": {"low": 0.25, "medium": 0.5, "high": 1.0}},
+  "remedy": {"delay_turns": 3, "pressure_threshold": 0.1, "duration_turns": 4, "cost_factor": 0.5},
+  "capacity": {"headroom_fraction": 3.0},
+  "transshipment": {"enabled": true, "premium": 0.1, "seizure_fraction": 0.25},
   "sectors": [
     {"id": "agri_food", "name": "Agri-food"},
     {"id": "energy", "name": "Energy"},

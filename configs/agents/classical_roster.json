@@ -4,8 +4,8 @@
   "difficulty_presets": {
     "easy": {"core": "dove"},
     "normal": {"core": "utility"},
-    "hard": {"core": "learned", "checkpoint": "models/v2_ppo_long.npz", "note": "Schema v2 checkpoint: highest-Elo learned member in the v2 league (models/v2_league_report.json); the exploiter check flagged all learned members brittle, so no preset passed the questions.md 9.5 rule - shipped as Hard with that disclosed. Requires set_policy before use."},
-    "expert": {"core": "learned", "checkpoint": "models/v2_ppo_long.npz", "note": "Hard checkpoint with sandbox aggressiveness levers at top setting (docs/questions.md 9.5)."}
+    "hard": {"core": "learned", "checkpoint": "models/v3_ppo.npz", "note": "Schema v3 checkpoint (M9): BC on 25 classical episodes (heldout slot-match 0.843) + 30 PPO iterations with best-by-eval selection; paired-seed eval beats utility (+0.44) and hawk (+1.52), loses to tit_for_tat/dove focal baselines; max-tariff degenerate baseline scores -0.535 (not optimal). League/exploiter rerun not yet done - shipped as Hard with that disclosed. Requires set_policy before use."},
+    "expert": {"core": "learned", "checkpoint": "models/v3_ppo.npz", "note": "Hard checkpoint with sandbox aggressiveness levers at top setting (docs/questions.md 9.5)."}
   },
   "composition": {
     "USA": {

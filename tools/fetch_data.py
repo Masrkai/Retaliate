@@ -153,18 +153,56 @@ def fetch_baci(url, year=BASELINE_YEAR):
     return out
 
 
+def register_trains(path, year=BASELINE_YEAR):
+    """Register a manually downloaded WITS/TRAINS export (M9).
+
+    TRAINS bulk access needs a free WITS account (docs/data.md), so the
+    CSV is produced outside this script; this leg validates the loader
+    contract (importer/exporter/sector/applied_rate columns), copies it
+    into data/raw/, and appends the provenance row. Builder aggregation
+    (trade-weighted) lives in tools/build_baseline.py.
+    """
+    RAW_DIR.mkdir(parents=True, exist_ok=True)
+    with open(path, newline="") as f:
+        reader = csv.DictReader(f)
+        cols = {c.lower(): c for c in (reader.fieldnames or [])}
+        needed = {"importer", "exporter", "sector", "applied_rate"}
+        if not needed.issubset(cols):
+            raise ValueError(
+                f"TRAINS CSV needs columns {sorted(needed)}; got {reader.fieldnames}"
+            )
+        rows = sum(1 for _ in reader)
+    out = RAW_DIR / f"trains_{year}.csv"
+    out.write_bytes(Path(path).read_bytes())
+    append_provenance({
+        "file": f"data/raw/{out.name}",
+        "dataset": "UNCTAD TRAINS via WITS",
+        "source_url": "https://wits.worldbank.org (manual export, free WITS account)",
+        "retrieved_on": date.today().isoformat(),
+        "baseline_year": year,
+        "license": "WITS/UNCTAD terms - verify derived-cell redistribution before release (docs/data.md)",
+        "attribution": "UNCTAD TRAINS via WITS",
+        "notes": f"Manual WITS export, {rows} rows, contract-validated by fetch_data.register_trains.",
+    })
+    return out
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--year", type=int, default=BASELINE_YEAR)
     parser.add_argument("--wdi", action="store_true", help="fetch WDI macro data")
     parser.add_argument("--baci-url", default=None, help="direct BACI ZIP URL")
+    parser.add_argument("--trains-csv", default=None,
+                        help="path to a manually exported WITS/TRAINS CSV to register")
     args = parser.parse_args(argv)
     if args.wdi:
         print(f"wrote {fetch_wdi(args.year)}")
     if args.baci_url:
         print(f"wrote {fetch_baci(args.baci_url, args.year)}")
-    if not args.wdi and not args.baci_url:
-        parser.error("pass --wdi and/or --baci-url")
+    if args.trains_csv:
+        print(f"wrote {register_trains(args.trains_csv, args.year)}")
+    if not args.wdi and not args.baci_url and not args.trains_csv:
+        parser.error("pass --wdi, --baci-url and/or --trains-csv")
     return 0
 
 

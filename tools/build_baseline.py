@@ -53,14 +53,18 @@ def load_concordance(path):
     return mapping
 
 
-def load_trains_matrices(path, actor_ids, sector_ids_list):
+def load_trains_matrices(path, actor_ids, sector_ids_list, weights=None):
     """Optional TRAINS CSV -> baseline_tariffs / mfn_ceiling / pref_floor.
 
     CSV contract (documented in docs/data.md): columns importer, exporter,
     sector (actor ids and engine sector ids), applied_rate, and optional
     mfn_rate / pref_rate. Rates are fractions; values > 2 are read as
-    percents. Cells are means over rows. Importer/exporter may also be
-    BACI numeric codes. Returns {} when no usable rows exist.
+    percents. Cells are trade-weighted means over rows: a per-row
+    ``weight`` column wins, else ``weights`` maps
+    (importer, exporter, sector) -> BACI bn USD (pass `flows_bn` from
+    `build_config`), else rows count equally (pre-aggregated sector
+    cells). Importer/exporter may also be BACI numeric codes. Returns
+    {} when no usable rows exist.
     """
     frame = pl.read_csv(path, schema_overrides={"importer": pl.Utf8, "exporter": pl.Utf8, "sector": pl.Utf8})
     cols = {c.lower(): c for c in frame.columns}
@@ -99,20 +103,38 @@ def load_trains_matrices(path, actor_ids, sector_ids_list):
         sector = str(row["sector"]).strip()
         if importer is None or exporter is None or importer == exporter or sector not in sector_ids_list:
             continue
-        acc = grouped.setdefault((importer, exporter, sector), {"applied_rate": [], "mfn_rate": [], "pref_rate": []})
+        if row.get("weight") is not None:
+            weight = float(row["weight"])
+        elif weights:
+            weight = float(weights.get((importer, exporter, sector), 0.0) or 0.0)
+        else:
+            weight = 1.0
+        acc = grouped.setdefault(
+            (importer, exporter, sector),
+            {key: [0.0, 0.0, 0, 0.0] for key in ("applied_rate", "mfn_rate", "pref_rate")},
+        )
         for key in acc:
             if row.get(key) is not None:
-                acc[key].append(_rate(row[key]))
+                rate = _rate(row[key])
+                acc[key][0] += weight * rate
+                acc[key][1] += weight
+                acc[key][2] += 1
+                acc[key][3] += rate
     for (importer, exporter, sector), acc in grouped.items():
         for key, matrix_key in (
             ("applied_rate", "baseline_tariffs"),
             ("mfn_rate", "mfn_ceiling"),
             ("pref_rate", "pref_floor"),
         ):
-            if acc[key]:
-                matrices[matrix_key].setdefault(importer, {}).setdefault(exporter, {})[sector] = float(
-                    sum(acc[key]) / len(acc[key])
-                )
+            weighted_sum, weight_total, count, plain_sum = acc[key]
+            if weight_total > 0:
+                value = weighted_sum / weight_total
+            elif count > 0:
+                # All rows zero-weighted (no BACI flow): plain mean.
+                value = plain_sum / count
+            else:
+                continue
+            matrices[matrix_key].setdefault(importer, {}).setdefault(exporter, {})[sector] = float(value)
     return {k: v for k, v in matrices.items() if v}
 
 
@@ -229,7 +251,13 @@ def build_config(wdi_path, baci_path, concordance_path, stylized_path, trains_pa
     if trains_path:
         # Optional TRAINS matrices (Phase 5): absent file = no-op, the
         # engine then starts from zero tariffs with the global ceiling.
-        matrices = load_trains_matrices(trains_path, ACTORS, sectors)
+        flow_weights = {
+            (imp, exp, sec): float(value)
+            for imp, by_exp in flows_bn.items()
+            for exp, by_sec in by_exp.items()
+            for sec, value in by_sec.items()
+        }
+        matrices = load_trains_matrices(trains_path, ACTORS, sectors, weights=flow_weights)
         cfg.update(matrices)
         cfg["comment"] = cfg["comment"] + (
             " TRAINS matrices included: " + ", ".join(sorted(matrices)) + "."

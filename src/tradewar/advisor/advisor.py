@@ -138,7 +138,8 @@ def news_headlines(state, cfg, limit=5):
     headlines.append(f"World trade index at {index:.0f} (baseline 100).")
     for event in list(state.get("events", []))[-limit:]:
         text = str(event)
-        markers = ("proposed a deal", "concluded a deal", "broke the deal", "subsidized", "filed a trade dispute", "expired intact")
+        markers = ("proposed a deal", "concluded a deal", "broke the deal", "subsidized", "filed a trade dispute", "expired intact",
+                   "joined the", "left the", "export controls", "retaliated against", "remedy duty")
         if any(marker in text for marker in markers):
             headlines.append(text)
     shock = state.get("shock")

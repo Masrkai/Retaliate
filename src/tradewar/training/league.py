@@ -90,8 +90,7 @@ def _play_episode(cfg, composition, seed, turns, reward_weights, focal_actor):
                 escalations += 1
             for action in action_list:
                 kind = action.get("type", "do_nothing")
-                if kind in actions_by_type:
-                    actions_by_type[kind] += 1
+                actions_by_type[kind] = actions_by_type.get(kind, 0) + 1
     avg_tariff = sum(
         state["tariffs"][focal_actor][partner][sector]
         for partner in multi_country.country_ids(cfg) if partner != focal_actor
@@ -214,7 +213,7 @@ def run_league(cfg, members, env, seeds=(0, 1), turns=20, focal_actor="USA",
             row["_tariff_sum"] += game["focal_mean_tariff"]
             row["escalation_turns"] += game["escalation_turns"]
             for kind, count in game["actions_by_type"].items():
-                row["actions_by_type"][kind] += count
+                row["actions_by_type"][kind] = row["actions_by_type"].get(kind, 0) + count
     for row in dashboard.values():
         games = max(1, row["games_as_focal"])
         row["focal_reward_mean"] = row.pop("_reward_sum") / games

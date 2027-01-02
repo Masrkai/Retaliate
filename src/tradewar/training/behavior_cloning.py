@@ -40,6 +40,42 @@ def load_bc_config(path=None):
         return json.load(f)
 
 
+def _restrict_matrix(state, aidx, sidx, n, s):
+    arr = np.zeros((n, n, s))
+    for exporter, by_imp in (state.get("export_restrictions") or {}).items():
+        for importer, by_sec in (by_imp or {}).items():
+            for sector, value in (by_sec or {}).items():
+                arr[aidx[exporter], aidx[importer], sidx[sector]] = float(value)
+    return arr
+
+
+def _remedy_matrix(state, aidx, sidx, n, s):
+    level = np.full((n, n, s), -1.0)
+    remain = np.zeros((n, n, s), dtype=np.int32)
+    for actor, by_partner in (state.get("remedies") or {}).items():
+        for partner, by_sec in (by_partner or {}).items():
+            for sector, entry in (by_sec or {}).items():
+                level[aidx[actor], aidx[partner], sidx[sector]] = float(entry["level"])
+                remain[aidx[actor], aidx[partner], sidx[sector]] = int(entry.get("remaining", 0))
+    return level, remain
+
+
+def _filed_matrix(state, aidx, sidx, n, s):
+    arr = np.full((n, n, s), -100, dtype=np.int32)
+    for filing in state.get("dispute_filings", []):
+        arr[aidx[filing["actor"]], aidx[filing["partner"]], sidx[filing["sector"]]] = int(filing["turn"])
+    return arr
+
+
+def _last_step_matrix(state, aidx, sidx, n, s):
+    arr = np.zeros((n, n, s))
+    for source, by_target in (state.get("incoming_raises") or {}).items():
+        for target, by_sec in (by_target or {}).items():
+            for sector, step in (by_sec or {}).items():
+                arr[aidx[source], aidx[target], sidx[sector]] = float(step)
+    return arr
+
+
 def _jax_state_from_oracle(env, state, key, cfg=None):
     n, s = env.num_actors, env.num_sectors
     tariffs = np.zeros((n, n, s))
@@ -110,6 +146,20 @@ def _jax_state_from_oracle(env, state, key, cfg=None):
         shock_cooldown=jnp.asarray(int(state.get("shock_cooldown", 0)), dtype=jnp.int32),
         last_dir=jnp.asarray(last_dir),
         last_dir_turn=jnp.asarray(last_dir_turn),
+        bloc_id=jnp.asarray([
+            env.bloc_ids.index((state.get("membership") or {}).get(a))
+            if (state.get("membership") or {}).get(a) in env.bloc_ids else -1
+            for a in env.actor_ids
+        ], dtype=jnp.int32),
+        bloc_cooldown_until=jnp.asarray([
+            int(((state.get("bloc_cooldown_until") or {}).get(a, 0)))
+            for a in env.actor_ids
+        ], dtype=jnp.int32),
+        export_restrict=jnp.asarray(_restrict_matrix(state, aidx, sidx, n, s)),
+        remedy_level=jnp.asarray(_remedy_matrix(state, aidx, sidx, n, s)[0]),
+        remedy_remaining=jnp.asarray(_remedy_matrix(state, aidx, sidx, n, s)[1], dtype=jnp.int32),
+        dispute_filed_turn=jnp.asarray(_filed_matrix(state, aidx, sidx, n, s), dtype=jnp.int32),
+        last_step=jnp.asarray(_last_step_matrix(state, aidx, sidx, n, s)),
     )
 
 

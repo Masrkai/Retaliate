@@ -43,6 +43,7 @@ const HOT := Color(0.88, 0.16, 0.10)
 
 var _regions := {}  # code -> {rings, boxes, polys, lines, actor, base}
 var _members_by_actor := {}  # actor -> [codes] derived from regions.csv actor_id
+var _display_group_members := {}  # code -> [codes sharing its DISPLAY_ALIASES canonical code]
 var _hovered := ""
 var _selected := ""
 var _hovered_actor := ""
@@ -241,6 +242,20 @@ func _ready() -> void:
 			if not _members_by_actor.has(member_actor):
 				_members_by_actor[member_actor] = []
 			(_members_by_actor[member_actor] as Array).append(code)
+	# Aliased display groups (ISR/PSX) are one landmass: drop the outline
+	# segments they share so no internal border is drawn between them.
+	var display_groups := {}
+	for alias_code in DISPLAY_ALIASES.keys():
+		var canonical := _display_code(String(alias_code))
+		if not display_groups.has(canonical):
+			display_groups[canonical] = []
+		(display_groups[canonical] as Array).append(String(alias_code))
+		if String(alias_code) != canonical and not (display_groups[canonical] as Array).has(canonical):
+			(display_groups[canonical] as Array).append(canonical)
+	for canonical in display_groups.keys():
+		_merge_display_group_borders(display_groups[canonical])
+		for group_code in display_groups[canonical]:
+			_display_group_members[String(group_code)] = display_groups[canonical]
 	print("MapView: built ", _regions.size(), " regions")
 	_build_actor_labels(world, label_sums)
 
@@ -276,6 +291,80 @@ func _display_code(code: String) -> String:
 	return String(DISPLAY_ALIASES.get(code, {}).get("code", code))
 
 
+func _segment_key(a: Vector2, b: Vector2) -> String:
+	# Undirected segment key at the JSON export precision (5 decimals).
+	var ka := "%d,%d" % [roundi(a.x * 100000.0), roundi(a.y * 100000.0)]
+	var kb := "%d,%d" % [roundi(b.x * 100000.0), roundi(b.y * 100000.0)]
+	return ka + "->" + kb if ka < kb else kb + "->" + ka
+
+
+func _add_outline_run(parent: Node, run: PackedVector2Array, out_lines: Array) -> void:
+	if run.size() < 2:
+		return
+	var line := Line2D.new()
+	line.points = run
+	line.width = 0.12
+	line.default_color = BORDER
+	parent.add_child(line)
+	out_lines.append(line)
+
+
+func _merge_display_group_borders(codes: Array) -> void:
+	# Segments owned by two different codes in the group are the internal
+	# border between merged polygons; omit them and redraw each ring's
+	# remaining segments as open outline runs (the union boundary).
+	var owner := {}
+	var shared := {}
+	for code_value in codes:
+		var code := String(code_value)
+		if not _regions.has(code):
+			continue
+		for ring in _regions[code]["rings"]:
+			var pts: PackedVector2Array = ring
+			for i in pts.size():
+				var a := pts[i]
+				var b := pts[(i + 1) % pts.size()]
+				if a == b:
+					continue
+				var key := _segment_key(a, b)
+				if owner.has(key) and String(owner[key]) != code:
+					shared[key] = true
+				elif not owner.has(key):
+					owner[key] = code
+	if shared.is_empty():
+		return
+	for code_value in codes:
+		var code := String(code_value)
+		if not _regions.has(code):
+			continue
+		var reg: Dictionary = _regions[code]
+		if (reg["polys"] as Array).is_empty():
+			continue
+		var parent := (reg["polys"][0] as Node).get_parent()
+		for line_value in reg["lines"]:
+			var old_line := line_value as Node
+			parent.remove_child(old_line)
+			old_line.free()
+		var new_lines: Array = []
+		for ring in reg["rings"]:
+			var pts: PackedVector2Array = ring
+			var run := PackedVector2Array()
+			for i in pts.size():
+				var a := pts[i]
+				var b := pts[(i + 1) % pts.size()]
+				if a == b:
+					continue
+				if shared.has(_segment_key(a, b)):
+					_add_outline_run(parent, run, new_lines)
+					run = PackedVector2Array()
+				else:
+					if run.is_empty():
+						run.append(a)
+					run.append(b)
+			_add_outline_run(parent, run, new_lines)
+		reg["lines"] = new_lines
+
+
 func _actor_of(code: String) -> String:
 	if code == "" or not _regions.has(code):
 		return ""
@@ -301,7 +390,8 @@ func _apply(code: String) -> void:
 	# Actor blocs (EU = 27 regions) highlight as one fill; the hot
 	# border stays on the single picked member ring so the exact
 	# region under the cursor remains readable. Neutral regions
-	# (actor == "") fall back to plain region-level state.
+	# (actor == "") use plain region-level state, except aliased
+	# display groups (ISR/PSX), which highlight as one area.
 	if actor != "" and actor == _selected_actor:
 		fill = base.lightened(0.45)
 		if code == _selected:
@@ -310,10 +400,10 @@ func _apply(code: String) -> void:
 		fill = base.lightened(0.25)
 		if code == _hovered:
 			border = BORDER_HOT
-	elif code == _selected:
+	elif _same_display_group(code, _selected):
 		fill = base.lightened(0.45)
 		border = BORDER_HOT
-	elif code == _hovered:
+	elif _same_display_group(code, _hovered):
 		fill = base.lightened(0.25)
 		border = BORDER_HOT
 	for poly in reg["polys"]:
@@ -329,10 +419,21 @@ func _apply_actor(actor: String) -> void:
 		_apply(code)
 
 
+func _same_display_group(code: String, other: String) -> bool:
+	if code == other:
+		return true
+	if code == "" or other == "":
+		return false
+	return (_display_group_members.get(code, []) as Array).has(other)
+
+
 func _apply_group(code: String) -> void:
-	# Re-apply the picked region plus every member of its actor bloc.
+	# Re-apply the picked region plus every member of its actor bloc and
+	# of its aliased display group (ISR/PSX highlight as one area).
 	_apply(code)
 	_apply_actor(_actor_of(code))
+	for group_code in _display_group_members.get(code, []):
+		_apply(String(group_code))
 
 
 func _pick(point: Vector2) -> String:
@@ -797,6 +898,27 @@ func _build_ui(layer: CanvasLayer) -> void:
 		btn.pressed.connect(_on_v2_action.bind(String(entry[1])))
 		v2_row.add_child(btn)
 	vbox.add_child(v2_row)
+
+	# Schema v3 actions (M9): export controls, retaliate, remedy, blocs.
+	var v3_row := HBoxContainer.new()
+	v3_row.add_theme_constant_override("separation", 4)
+	var v3_defs := [
+		["Export", "impose_export_control", "", "", "Impose export controls (medium) on the selected partner/sector"],
+		["LiftExp", "lift_export_control", "", "", "Lift export controls (medium) on the selected partner/sector"],
+		["Retaliate", "retaliate", "", "mirror", "Retaliate: mirror the partner's last-turn tariff raises"],
+		["Remedy", "apply_remedy", "", "", "Apply a provisional remedy duty (needs an aged dispute)"],
+		["JoinAm", "join_bloc", "americas", "", "Join the Americas bloc (USA/CAN/MEX)"],
+		["JoinPac", "join_bloc", "pacific", "", "Join the Pacific bloc (CHN/JPN/IND)"],
+		["LeaveBloc", "leave_bloc", "", "", "Leave your current bloc (4-turn rejoin cooldown)"],
+	]
+	for entry in v3_defs:
+		var btn := Button.new()
+		_themed(btn)
+		btn.text = String(entry[0])
+		btn.tooltip_text = String(entry[4])
+		btn.pressed.connect(_on_v3_action.bind(String(entry[1]), String(entry[2]), String(entry[3])))
+		v3_row.add_child(btn)
+	vbox.add_child(v3_row)
 
 	var scenario_row := HBoxContainer.new()
 	scenario_row.add_theme_constant_override("separation", 6)
@@ -1354,6 +1476,19 @@ func _on_v2_action(kind_name: String) -> void:
 		"type": kind_name, "actor": _you(), "partner": _partner(),
 		"sector": _sector(), "tier": "medium",
 	})
+	if not resp.is_empty():
+		_apply_state(resp)
+
+
+func _on_v3_action(kind_name: String, partner_override: String, sector_override: String) -> void:
+	# Queued engine-side (schema v3 kinds); outcomes never computed here.
+	var payload := {
+		"type": kind_name, "actor": _you(),
+		"partner": _partner() if partner_override == "" else partner_override,
+		"sector": _sector() if sector_override == "" else sector_override,
+		"tier": "medium",
+	}
+	var resp := _send(payload)
 	if not resp.is_empty():
 		_apply_state(resp)
 

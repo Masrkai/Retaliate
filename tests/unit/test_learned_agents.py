@@ -47,12 +47,14 @@ class TestLearnedPolicy(unittest.TestCase):
         flat_mask = np.broadcast_to(mask, lead + mask.shape[-4:]).reshape(-1, *mask.shape[-4:])
         for row, a in enumerate(flat_acts):
             kind, partner, sector, tier = (int(v) for v in a)
-            self.assertIn(kind, range(8))
+            self.assertIn(kind, range(self.env.num_kinds + 1))
             if kind == 0:
                 continue
             actor = row // acts.shape[-2]
-            if kind == 7:  # subsidize targets own sector
+            if kind in (7, 9):  # subsidize / leave_bloc: self partner convention
                 self.assertEqual(actor, partner)
+            elif kind == 8:  # join_bloc: partner axis is the bloc index
+                self.assertLess(partner, self.env.num_blocs)
             else:
                 self.assertNotEqual(actor, partner)
             self.assertTrue(
@@ -174,6 +176,30 @@ class TestLearnedPolicy(unittest.TestCase):
                 if action["type"] == "subsidize":
                     self.assertTrue(
                         ctx["mask"]["subsidize"][action["sector"]][action["tier"]],
+                        f"{actor} illegal {action}",
+                    )
+                elif action["type"] == "join_bloc":
+                    self.assertTrue(
+                        ctx["mask"]["join_bloc"][action["partner"]],
+                        f"{actor} illegal {action}",
+                    )
+                elif action["type"] == "leave_bloc":
+                    self.assertTrue(ctx["mask"]["leave_bloc"], f"{actor} illegal {action}")
+                elif action["type"] == "retaliate":
+                    entry = ctx["mask"]["retaliate"][action["partner"]]
+                    if action["sector"] in ("mirror", "broad"):
+                        ok = entry[action["sector"]]
+                    else:
+                        ok = entry["sector_matched"][action["sector"]]
+                    self.assertTrue(ok, f"{actor} illegal {action}")
+                elif action["type"] in ("impose_export_control", "lift_export_control", "apply_remedy"):
+                    v3_keys = {
+                        "impose_export_control": "export_impose",
+                        "lift_export_control": "export_lift",
+                        "apply_remedy": "remedy",
+                    }
+                    self.assertTrue(
+                        ctx["mask"][v3_keys[action["type"]]][action["partner"]][action["sector"]][action["tier"]],
                         f"{actor} illegal {action}",
                     )
                 else:
