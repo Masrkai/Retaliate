@@ -186,9 +186,10 @@ def hawk(contexts, rngs=None):
         scored.sort(key=lambda item: -item[0])
         if scored and aggression >= 0.7 and _budget(ctx) > 0:
             top_score, top_action = scored[0]
-            legal = _legal_action(ctx, "raise_tariff", top_action["partner"], top_action["sector"], "high")
-            if legal is not None:
-                scored[0] = (top_score, legal)
+            if top_action.get("type") == "raise_tariff":
+                legal = _legal_action(ctx, "raise_tariff", top_action["partner"], top_action["sector"], "high")
+                if legal is not None:
+                    scored[0] = (top_score, legal)
         out[ctx["actor"]] = _finish(ctx, scored)
     return out
 
