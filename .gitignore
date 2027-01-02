@@ -45,3 +45,6 @@ retaliate_exp_resp.json
 godot/engine_bridge/currency_state.json
 godot/maps/*.translation
 godot/maps/*.import
+
+# Generated Typst report output; the .typ source stays committed.
+docs/report/*.pdf
