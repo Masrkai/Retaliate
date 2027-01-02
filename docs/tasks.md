@@ -541,6 +541,43 @@ blocs, export controls/sanctions (parked, gates D3/D4), persistent
 dynamics beyond the Python spike (gate D6), full retrain on the
 calibrated real-world baseline before it replaces the stylized default.
 
+## Milestone M9 status (2026-12-30, blocs/calibration/export-controls plan)
+
+Implemented: schema v3 in one bump - blocs (join/leave at capital 15,
+rejoin cooldown 4 turns, intra-bloc tariff clamp to the bloc internal
+rate, Americas/Pacific seeded eligibility in both world configs),
+export controls (exporter-side restriction matrix, tier steps
+0.25/0.50/1.00 stacking to embargo, persists until lifted), retaliate
+bundle (mirror/sector-matched/broad, one slot, capital per cell) plus a
+dispute-to-remedy pathway (aged dispute unlocks a provisional duty at
+half capital for 4 turns), and capacity-limited diversion with
+one-hop transshipment (water-filling against headroom, deterministic
+seizure fraction, unmet demand; opt-in via the config `capacity`
+block, legacy proportional allocation otherwise). All mechanics are
+mirrored in the JAX env (kind codes 8-15; retaliate splits into three
+JAX kinds by mode) with Python/JAX equivalence tests in
+`tests/unit/test_v3_mechanics.py`. Classical cores gained bundle/
+bloc/export/remedy behaviour; Godot gained a v3 action row; advisor/
+news lines cover the new events. Calibration: TRAINS aggregation in
+`tools/build_baseline.py` is now trade-weighted by BACI flows (per-row
+`weight` column wins), `tools/fetch_data.py` registers manual WITS
+exports with provenance, and `real_world_2023.json` carries per-sector
+parameters (interim literature-range values). Learned policy retrained
+on v3 (`models/v3_bc.npz` BC on 25 episodes, heldout slot-match 0.843;
+`models/v3_ppo.npz` after 30 PPO iterations, best-by-eval): paired-seed
+eval beats utility (+0.44) and hawk (+1.52); max-tariff degenerate
+baseline scores -0.535 in the JAX env (not optimal).
+
+Deferred past M9: TRAINS data itself (still needs WITS account +
+licensing check, so the real-world config still starts from zero
+tariffs and the stylized config remains the playable default - the D8
+switch gate was not met), ICIO coefficients (per-sector input shares
+are interim stylized values), sanctions/investment screening (still
+parked), persistent flows beyond the Python spike (gate D6, untouched),
+league/exploiter rerun on v3 (Hard preset ships with disclosure), and
+full BC/PPO budgets (25-episode BC + 30-iteration PPO used; the
+100-episode/80-iteration schedule is the follow-up).
+
 ## Definition of done for this phase
 
 - Every non-parked item in `docs/questions.md` sections 1 to 6,

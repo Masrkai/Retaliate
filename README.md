@@ -61,8 +61,12 @@ a real-data calibrated world config
 (`configs/world/real_world_2023.json`, baseline 2023) alongside the
 stylized default. M8 (schema v2) adds deals, exemptions, disputes,
 subsidies, seeded shocks, scenario/terminal wiring in Godot, and a
-retrained learned policy (`models/v2_ppo_long.npz`); TRAINS/ICIO data
-and blocs remain deferred (see `docs/tasks.md` M8 status). The Godot
+retrained learned policy (`models/v2_ppo_long.npz`). M9 (schema v3) adds
+blocs with join/leave, export controls, a retaliate bundle with a
+dispute-to-remedy pathway, capacity-limited diversion with
+transshipment, per-sector parameters in the real-world config, and a
+retrained v3 learned policy (`models/v3_ppo.npz`); TRAINS/ICIO data
+remain deferred (see `docs/tasks.md` M9 status). The Godot
 prototype now runs on the M2 engine
 through the same bridge; the M0 mock engine remains as a spike
 fallback with its tests. See the spike verdicts in

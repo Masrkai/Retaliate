@@ -109,6 +109,11 @@ Already answered elsewhere - do not re-ask here:
    gate D3/D4 in the tariff-war-gaps plan). Deal timing: proposal at
    turn t, partner decides at t+1, reciprocal tier cuts apply at that
    end_turn. v1 checkpoints fail to load under v2 by design.
+   Superseded again at M9 (schema v3): blocs (unilateral join, cost 15,
+   rejoin cooldown) and export controls (exporter-side restriction
+   matrix) are implemented; sanctions/investment screening stay parked
+   in section 7. Shapes: Mechanics 5.12-5.15. v2 checkpoints fail under
+   v3 by design.
 
 ## 5. Shocks (see `docs/components/game_mechanics.md` Shocks; frequency in `docs/parameters.md`)
 

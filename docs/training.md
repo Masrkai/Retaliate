@@ -121,6 +121,24 @@ check flagged every learned member brittle, so no preset passed the
 section 9.5 rule - v2_ppo_long ships as Hard with that disclosed in the
 roster note. V1 checkpoints fail to load under schema v2 by design.
 
+M9 implementation (2026-12-30, schema v3): the action space gained
+join/leave bloc, impose/lift export control, retaliate (three JAX kinds
+by mode), and apply_remedy kinds (mask kind axis 0..14); observations
+gained bloc membership/same-bloc features and imposed/received export
+restriction rows. BC on a reduced 25-episode classical dataset
+(heldout slot-match 0.843; kind histogram included blocs, export
+controls, and retaliate-mirror usage) plus 30 PPO iterations with
+best-by-eval selection retrained (`models/v3_ppo.npz`; paired-seed
+eval beats utility +0.44 and hawk +1.52, behind tit_for_tat/dove focal
+baselines). Max-tariff degenerate baseline -0.535 (not optimal,
+unchanged). The v3 league/exploiter rerun is not yet done - v3_ppo
+ships as Hard with that disclosed in the roster note, and the full
+100-episode/80-iteration budget remains the follow-up. V2 checkpoints
+fail to load under schema v3 by design. JAX throughput with the
+capacity tensor path measured above the CI smoke floor (20k
+country-steps/s at 32 envs) after switching the water-fill to an
+early-exit `while_loop`.
+
 ## 2. Benchmark agents (validation only)
 
 For a two-country, one-sector version of the game, compute the optimal

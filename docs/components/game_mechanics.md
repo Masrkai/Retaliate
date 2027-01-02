@@ -519,6 +519,63 @@ Decision (v1), Person 1:
   configs). Effects enter `compute_outcomes` through the optional
   shock/subsidies/reputation parameters; defaults reproduce v1.
 
+### 5.12 Blocs (M9, schema v3)
+
+A bloc is a config-declared group (`blocs` in the world config: id,
+eligible actor ids, internal rate). Membership is per actor (at most
+one bloc), stateful in the engine. `join_bloc` / `leave_bloc` cost 15
+political capital each (parameters section 1); leaving starts a rejoin
+cooldown (parameter) during which joining is masked. Between members
+of the same bloc, tariffs clamp to the internal rate (0.0 starting
+point, or the `pref_floor` matrix when present) - implemented as an
+effective ceiling in the clamp path, so masks, pending raises and
+`initial_tariffs` all agree. Joining is unilateral when eligible (the
+M9 decision, gate E2 of the M9 plan); the EU actor is pre-aggregated
+and is not joinable. Export controls are not softened by bloc
+membership.
+
+### 5.13 Export controls (M9, schema v3)
+
+An exporter-side restriction matrix (exporter, importer, sector) in
+[0, 1] is the share of that flow that may not ship.
+`impose_export_control` steps it by tier (+0.25/+0.50/+1.00, stacking
+to the 1.0 embargo cap); `lift_export_control` steps it down.
+Restrictions persist until lifted and cost political capital per tier
+(tariff tier costs). In outcomes, the cap applies after the elasticity
+response: banned volume earns no tariff revenue, the exporter bears
+producer loss on the banned share, the importer bears consumer and
+input-cost pain on the shortfall, and banned volume joins displaced
+demand for diversion. Sanctions and investment screening remain
+parked (questions section 7).
+
+### 5.14 Retaliate bundle and remedy pathway (M9, schema v3)
+
+`retaliate` (partner, mode, tier) expands against a partner who raised
+tariffs on you last turn: `mirror` repeats the incoming sectors/steps,
+`sector_matched` raises one chosen incoming sector, `broad` raises all
+sectors. Expansion writes normal pending raises (lag, clamps and
+capital per targeted cell apply; one action slot total) and is masked
+when the partner did not raise. Separately, an aged dispute unlocks a
+remedy: once your dispute against a partner is at least the remedy
+delay old with pressure at threshold, `apply_remedy` imposes a
+provisional duty at discounted capital that expires after the remedy
+duration unless renewed by a fresh dispute. Remedy levels overlay the
+base tariff matrix for outcomes and revert on expiry.
+
+### 5.15 Capacity-limited diversion and transshipment (M9, schema v3)
+
+When the world config carries a `capacity` block, diverted demand is
+allocated by water-filling against per-recipient headroom (parameter,
+times the recipient baseline flow; domestic diversion against domestic
+output). Excess cascades to uncapped suppliers by baseline weights;
+what nobody can absorb is unmet demand (lost trade, no producer gain).
+Unmet demand may then route one hop via a transshipment intermediary
+(positive baseline cells on both legs): the origin tariff still
+applies, the importer pays a premium (intermediary producer gain), and
+a deterministic fraction is seized and lost. Conservation identity per
+cell: displaced = placed + transshipped + seized + unmet. Without a
+`capacity` block the v2 proportional allocation is reproduced exactly.
+
 ## 6. Action-to-mechanic map
 
 For quick reference, which mechanic each action in Section 3 (Action
