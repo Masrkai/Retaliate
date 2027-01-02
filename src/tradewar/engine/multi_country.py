@@ -1087,6 +1087,16 @@ def _recompute_pending_costs(state, actor, cfg):
     return total
 
 
+def _bundle_cell_count(state, actor):
+    """Bundle cells beyond the first per retaliate bundle (Mechanics 5.14).
+
+    A bundle consumes ONE action slot regardless of how many cells it
+    queues, so slot accounting subtracts (cells - 1) per bundle from the
+    pending cell count. Cleared when pending cells are applied in end_turn.
+    """
+    return int((state.get("bundle_cell_counts") or {}).get(actor, 0))
+
+
 def _queue_level(state, actor, partner, sector, level, cfg, enforce_budget=True):
     """Queue an absolute level, charging the net cost of this pending cell.
 
@@ -1109,7 +1119,7 @@ def _queue_level(state, actor, partner, sector, level, cfg, enforce_budget=True)
         raise ValueError(f"{actor} lacks political capital for this action")
     pending_actor = state["pending"].setdefault(actor, {})
     is_new_cell = sector not in pending_actor.get(partner, {})
-    count = sum(len(cell) for cell in pending_actor.values())
+    count = sum(len(cell) for cell in pending_actor.values()) - _bundle_cell_count(state, actor)
     if enforce_budget and is_new_cell and count >= int(cfg["action_budget"]):
         raise ValueError(f"{actor} action budget exhausted this turn")
     pending_actor.setdefault(partner, {})[sector] = level
@@ -1215,6 +1225,7 @@ def build_mask(state, cfg, actor):
                 (actor, partner, sector) in active_deal_cells
                 or (partner, actor, sector) in active_deal_cells
                 or (actor, partner, sector) in proposal_cells
+                or (partner, actor, sector) in proposal_cells
             )
             propose_mask[partner][sector] = {
                 tier: available + 1e-12 >= mech["deal_propose_cost"] and not deal_busy
@@ -1283,10 +1294,23 @@ def build_mask(state, cfg, actor):
         if partner == actor:
             continue
         incoming = (incoming_all.get(partner, {}) or {}).get(actor, {}) or {}
+        # Retaliate legality mirrors the JAX env mask: at least the low
+        # tier cost must be affordable, and a sector can only queue when
+        # its base level is below the cell ceiling (Mechanics 5.1/5.14).
+        ret_affordable = available + 1e-12 >= float(costs["low"])
+        below_ceiling = {
+            s: _base_level(state, actor, partner, s)
+            < _cell_ceiling(cfg, actor, partner, s, membership) - 1e-12
+            for s in sector_ids(cfg)
+        }
         retaliate_mask[partner] = {
-            "mirror": bool(incoming) and available > 0,
-            "broad": bool(incoming) and available > 0,
-            "sector_matched": {s: s in incoming for s in sector_ids(cfg)},
+            "mirror": bool(ret_affordable and any(
+                s in incoming and below_ceiling[s] for s in sector_ids(cfg))),
+            "broad": bool(ret_affordable and incoming and any(below_ceiling.values())),
+            "sector_matched": {
+                s: bool(ret_affordable and s in incoming and below_ceiling[s])
+                for s in sector_ids(cfg)
+            },
         }
     pending_count = sum(
         len(cell) for cell in state["pending"].get(actor, {}).values()
@@ -1294,7 +1318,7 @@ def build_mask(state, cfg, actor):
     pending_actions = sum(
         1 for a in state.get("pending_actions", []) if a.get("actor") == actor
     )
-    slots_used = pending_count + pending_actions
+    slots_used = pending_count + pending_actions - _bundle_cell_count(state, actor)
     return {
         "schema_version": SCHEMA_VERSION,
         "actor": actor,
@@ -1689,6 +1713,8 @@ def _apply_retaliate(state, cfg, actor, action, slots_used, budget, seen):
             continue
         accepted += 1
     if accepted:
+        counts = state.setdefault("bundle_cell_counts", {})
+        counts[actor] = int(counts.get(actor, 0)) + accepted - 1
         _note(state, f"{actor} retaliated against {partner} across {accepted} sector(s).")
     return accepted > 0
 
@@ -1710,9 +1736,11 @@ def apply_actions(state, actions_by_actor, cfg):
         seen = set()
         slots_used = sum(
             len(cell) for cell in state.get("pending", {}).get(actor, {}).values()
-        )
+        ) - _bundle_cell_count(state, actor)
         for action in actions:
-            kind = action.get("type") if isinstance(action, dict) else None
+            if not isinstance(action, dict):
+                continue
+            kind = action.get("type")
             if kind == "retaliate":
                 try:
                     if _apply_retaliate(state, cfg, actor, action, slots_used, budget, seen):
@@ -2000,6 +2028,7 @@ def end_turn(state, payload, cfg, agent_actions=None):
                     events.append(f"{actor} tariff on {partner} ({sector}) now {level:.0%}.")
                 state["tariffs"][actor][partner][sector] = level
     state["pending"] = {}
+    state["bundle_cell_counts"] = {}
     pending_costs = state.get("pending_costs", {})
     state["pending_costs"] = {}
     state["action_log"] = list(state.get("action_log", [])) + applied

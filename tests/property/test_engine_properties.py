@@ -148,5 +148,141 @@ class TestRandomGameProperties(unittest.TestCase):
         self.assertEqual(first["political_capital"], second["political_capital"])
 
 
+ALL_KINDS = (
+    "raise_tariff", "cut_tariff", "propose_deal", "accept_deal",
+    "grant_exemption", "file_dispute", "subsidize", "join_bloc",
+    "leave_bloc", "impose_export_control", "lift_export_control",
+    "apply_remedy", "retaliate",
+)
+
+
+def random_action(rng, actor, cfg):
+    """One random well-shaped action of any v1/v2/v3 kind (may be illegal
+    at runtime - legality is the filter's job, exercised by playing it)."""
+    kind = rng.choice(ALL_KINDS)
+    partners = [a for a in multi_country.country_ids(cfg) if a != actor]
+    partner = rng.choice(partners)
+    sector = rng.choice(multi_country.sector_ids(cfg))
+    tier = rng.choice(TIERS)
+    if kind == "join_bloc":
+        blocs = [b["id"] for b in cfg.get("blocs") or []]
+        return {"type": kind, "partner": rng.choice(blocs) if blocs else "americas"}
+    if kind == "leave_bloc":
+        return {"type": kind}
+    if kind == "subsidize":
+        return {"type": kind, "sector": sector, "tier": tier}
+    if kind == "retaliate":
+        modes = ["mirror", "broad"] + multi_country.sector_ids(cfg)
+        return {"type": kind, "partner": partner, "sector": rng.choice(modes), "tier": tier}
+    type_name = {
+        "grant_exemption": "grant_exemption",
+        "apply_remedy": "apply_remedy",
+        "impose_export_control": "impose_export_control",
+        "lift_export_control": "lift_export_control",
+    }.get(kind, kind)
+    return {"type": type_name, "partner": partner, "sector": sector, "tier": tier}
+
+
+def assert_v2v3_state_bounds(case, state, cfg, label):
+    """Stateful v2/v3 invariants after every turn of a random game."""
+    for cid in multi_country.country_ids(cfg):
+        case.assertGreaterEqual(state["reserves"][cid], -1e-9, f"{label}: reserves {cid}")
+        for sector_pressure in (state.get("dispute_pressure", {}).get(cid, {}) or {}).values():
+            case.assertGreaterEqual(sector_pressure, 0.0, f"{label}: dispute pressure {cid}")
+    for value in (state.get("credibility") or {}).values():
+        case.assertGreaterEqual(value, 0.0, label)
+        case.assertLessEqual(value, 1.0 + 1e-12, label)
+    for by_partner in (state.get("export_restrictions") or {}).values():
+        for by_sector in by_partner.values():
+            for restriction in by_sector.values():
+                case.assertGreaterEqual(restriction, 0.0, label)
+                case.assertLessEqual(restriction, 1.0 + 1e-12, label)
+    for entry in (state.get("subsidies") or {}).values():
+        for sub in entry.values():
+            case.assertGreater(sub["remaining"], 0, label)
+    assert_outcome_bounds(case, state["outcomes"], label)
+
+
+class TestRandomV2V3Games(unittest.TestCase):
+    def _play(self, seed, cfg, turns=12, fund_reserves=True):
+        rng = random.Random(seed)
+        state = multi_country.initial_state(cfg)
+        if fund_reserves:
+            for cid in state["reserves"]:
+                state["reserves"][cid] = 20_000.0
+        actors = multi_country.country_ids(cfg)
+        cap = float(cfg["political_capital"]["cap"])
+        for turn in range(turns):
+            actions = {}
+            for actor in actors:
+                chosen = [random_action(rng, actor, cfg)
+                          for _ in range(rng.randrange(0, 7))]
+                if chosen:
+                    actions[actor] = chosen
+            multi_country.end_turn(state, {}, cfg, agent_actions=actions)
+            with self.subTest(seed=seed, turn=turn):
+                for cid in actors:
+                    case_ok = 0.0 <= state["approval"][cid] <= 100.0
+                    self.assertTrue(case_ok, cid)
+                    self.assertGreaterEqual(state["political_capital"][cid], 0.0, cid)
+                    self.assertLessEqual(state["political_capital"][cid], cap, cid)
+                assert_v2v3_state_bounds(self, state, cfg, f"seed {seed} turn {turn}")
+        return state
+
+    def test_all_kinds_shocks_on_keep_state_bounds(self):
+        # Why: round 1 property games used raise/cut only with shocks off.
+        # The shipped game runs all kinds with shocks and capacity on; the
+        # invariants that must survive that wider action space are bounds
+        # on every stateful v2/v3 field, checked after every turn.
+        self._play(7, CFG, turns=12)
+        self._play(123, CFG, turns=12)
+
+    def test_all_kinds_on_real_world_config_keep_bounds(self):
+        # Why: the real_world_2023 calibration (measured flows, per-sector
+        # params) is a second shipped input; bounds must hold there too,
+        # not only on the stylized default agents actually play.
+        real_cfg = multi_country.load_config(
+            Path(__file__).resolve().parents[2] / "configs" / "world" / "real_world_2023.json")
+        self._play(11, real_cfg, turns=8)
+
+    def test_shocks_on_games_replay_deterministically(self):
+        # Why: shock draws are turn-seeded (cfg seed); two identical
+        # seeded games with shocks enabled must produce identical shock
+        # histories, tariffs, and meters - the property round 1 only
+        # proved with shocks disabled.
+        first = self._play(99, CFG, turns=10)
+        second = self._play(99, CFG, turns=10)
+        self.assertEqual(first["tariffs"], second["tariffs"])
+        self.assertEqual(first["approval"], second["approval"])
+        self.assertEqual(first.get("shock"), second.get("shock"))
+        self.assertEqual(first["outcomes"]["world_trade_index"],
+                         second["outcomes"]["world_trade_index"])
+
+    @skip_unless_long
+    def test_long_all_kinds_games(self):
+        # Long sweep (opt-in): three 60-turn all-kinds games. Exercises
+        # deal expiry/breach cycles, bloc join/leave cooldown loops, and
+        # remedy windows repeatedly - timescales unit tests cannot reach.
+        for seed in (3, 17, 555):
+            with self.subTest(seed=seed):
+                self._play(seed, CFG, turns=60)
+
+    @skip_unless_long
+    def test_long_random_matrix_sweep(self):
+        # Long sweep (opt-in): 300 seeded matrices incl. capacity config,
+        # checking outcome bounds + welfare identity at unenumerated points.
+        cfg = copy.deepcopy(CFG)
+        rng = random.Random(424242)
+        for trial in range(300):
+            out = multi_country.compute_outcomes(random_tariffs(rng), cfg)
+            assert_outcome_bounds(self, out, f"long matrix {trial}")
+            for cid, c in out["countries"].items():
+                expected = (
+                    -c["consumer_loss"] + c["producer_gain"] + c["diverted_producer_gain"]
+                    - c["imported_input_cost"] - c["export_producer_loss"] + c["tariff_revenue"])
+                self.assertAlmostEqual(
+                    c["welfare_change"], expected, places=6, msg=f"trial {trial} {cid}")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -95,6 +95,7 @@ engine metrics. "Reset game" restarts the engine state.
 uv run python -m unittest discover -s tests/unit -v
 uv run python -m unittest discover -s tests/balance -v
 uv run python -m unittest discover -s tests/property -v
+RETALIATE_LONG_TESTS=1 uv run python -m unittest discover -s tests/property -v  # long opt-in sweeps
 PYTHONPATH=src uv run python -m tradewar.benchmark.nash
 PYTHONPATH=src uv run python -m tradewar.envs.benchmark
 ```

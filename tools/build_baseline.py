@@ -68,14 +68,14 @@ def load_trains_matrices(path, actor_ids, sector_ids_list, weights=None):
     """
     frame = pl.read_csv(path, schema_overrides={"importer": pl.Utf8, "exporter": pl.Utf8, "sector": pl.Utf8})
     cols = {c.lower(): c for c in frame.columns}
-    needed = {"importer": "importer", "exporter": "exporter", "sector": "sector", "applied": "applied_rate"}
+    needed = {"importer": "importer", "exporter": "exporter", "sector": "sector", "applied_rate": "applied_rate"}
     if not all(k in cols for k in needed):
         raise ValueError(
             "TRAINS CSV needs importer, exporter, sector, applied_rate columns; "
             f"got {frame.columns}"
         )
     frame = frame.rename(
-        {cols["importer"]: "importer", cols["exporter"]: "exporter", cols["sector"]: "sector", cols["applied"]: "applied_rate"}
+        {cols["importer"]: "importer", cols["exporter"]: "exporter", cols["sector"]: "sector", cols["applied_rate"]: "applied_rate"}
     )
     if "mfn_rate" in cols:
         frame = frame.rename({cols["mfn_rate"]: "mfn_rate"})

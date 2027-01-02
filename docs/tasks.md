@@ -589,6 +589,25 @@ sweeps (`tests/property/`), and the advisory full-game tier
 tier definitions, and removal conditions: `docs/testing.md`. CI now also
 runs `tests/property/`. No src changes.
 
+## Engine-status tests round 2 (2027-01-02, expansion)
+
+Implemented: outcome-formula identities (`test_engine_outcome_identities.py`),
+legality/mask/observation/lifecycle (`test_engine_legality_lifecycle.py`),
+v2/v3 boundary edges (`test_mechanics_edges.py`), validation
+characterization (`test_engine_validation_characterization.py`, KNOWN-8 to
+KNOWN-12 in `docs/testing.md`), oracle parity + Nash boundary + mock status
++ parameter sync (`test_status_oracles.py`), JAX parity matrix
+(`test_jax_parity_matrix.py`), platform completion (agents/controller/
+advisor/scenarios/file protocol/tools, `test_platform_completion.py`), and
+all-action-kind property games with shocks on. Long sweeps are opt-in via
+`RETALIATE_LONG_TESTS=1`; the default run executes everything else.
+Verified (system python3): unit 280 OK (1 long skipped), balance 7 OK,
+property 9 OK (2 long skipped); long subsets pass when enabled. Five bugs
+found by the new tests were fixed with regression tests:
+`multi_country.py` (non-dict action crash, reverse-proposal mask, retaliate
+bundle slot accounting, retaliate mask legality) and
+`tools/build_baseline.py` (TRAINS column key always rejecting valid CSVs).
+
 ## Definition of done for this phase
 
 - Every non-parked item in `docs/questions.md` sections 1 to 6,
