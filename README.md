@@ -93,6 +93,8 @@ engine metrics. "Reset game" restarts the engine state.
 
 ```sh
 uv run python -m unittest discover -s tests/unit -v
+uv run python -m unittest discover -s tests/balance -v
+uv run python -m unittest discover -s tests/property -v
 PYTHONPATH=src uv run python -m tradewar.benchmark.nash
 PYTHONPATH=src uv run python -m tradewar.envs.benchmark
 ```
@@ -117,5 +119,5 @@ two-country/one-sector calibration with its validation checks.
 - `configs/world/` - world configs (spike, M1 benchmark, M2 stylized)
 - `configs/agents/` - classical roster composition (M2)
 - `data/natural-earth-spike/` - boundary-data spike scripts/provenance
-- `tests/unit/` - unit tests (stdlib suites, plus JAX env tests at M3)
+- `tests/unit/`, `tests/balance/`, `tests/property/` - stdlib test suites in hard / known-limitation / advisory tiers (registry: `docs/testing.md`)
 - `configs/training/` - JAX env settings (M3), BC/PPO settings (M4)

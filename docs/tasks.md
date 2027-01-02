@@ -578,6 +578,17 @@ league/exploiter rerun on v3 (Hard preset ships with disclosure), and
 full BC/PPO budgets (25-episode BC + 30-iteration PPO used; the
 100-episode/80-iteration schedule is the follow-up).
 
+## Engine-status test tiers (2027-01-02)
+
+Implemented: hard invariant + config-validation tests
+(`tests/unit/test_engine_invariants.py`, `test_engine_validation.py`),
+characterization tests pinning the documented limitations KNOWN-1 to
+KNOWN-7 (`tests/unit/test_known_limitations.py`), seeded-random property
+sweeps (`tests/property/`), and the advisory full-game tier
+(`tests/balance/test_stylized_facts_advisory.py`, warns only). Registry,
+tier definitions, and removal conditions: `docs/testing.md`. CI now also
+runs `tests/property/`. No src changes.
+
 ## Definition of done for this phase
 
 - Every non-parked item in `docs/questions.md` sections 1 to 6,
